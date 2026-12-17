@@ -4,8 +4,9 @@ Atualizado em 17/12/2026 · **Fase 7 implementada e validada localmente com dado
 
 ## Preparação para hospedagem e ingestão
 
-- [Guia Cloudflare, Garmin e Atalhos no iPhone](CLOUDFLARE.md). O diagnóstico do vinext reconheceu os 15 itens analisados. Uma cópia sem segredos compilou para Workers e a prévia respondeu 200 na raiz, 307 no Lab anônimo, 401 na API privada e 200 no manifesto e no service worker. A instalação nessa cópia reportou cinco alertas moderados, pendentes de revisão. O código principal ainda usa a configuração Next.js existente. Nenhum Worker foi publicado nem associado à conta.
-- Cloudflare e Neon Auth ainda precisam de validação conjunta em HTTPS. A exportação Apple é usada para reconciliar treinos pelo XML. O histórico Apple completo ainda não tem importador de métricas. O fluxo Garmin consulta a Personal API e o Atalho Apple envia JSON normalizado ao receptor. Teste no iPhone real e automação seguem pendentes.
+- Worker publicado e login HTTPS validado pelo titular. As variáveis públicas de produção ficaram no arquivo de configuração do Worker e as credenciais ficam nos segredos do Cloudflare. [Guia de hospedagem e ingestão](CLOUDFLARE.md).
+- Garmin devolveu 503 na etapa de conexão com o Neon, antes da consulta à Personal API. A conexão no Mac e a presença da tabela de sincronização foram verificadas. O ajuste local usa conexões por requisição no Worker e mantém TLS com o adaptador do Cloudflare. Faltam publicar o ajuste e repetir a sincronização e a leitura do painel em produção.
+- A importação de atividades do Apple Saúde foi confirmada pelo titular. O histórico completo de métricas ainda depende de um importador. A confirmação do primeiro envio do Atalho pelo iPhone e a automação seguem pendentes.
 
 ## Fase 7
 

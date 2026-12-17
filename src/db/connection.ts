@@ -11,6 +11,10 @@ export type Database = <R>(
 ) => Promise<R>;
 export const ownerId = () => z.uuid().parse(process.env.HEALTH_OWNER_ID);
 
+function inCloudflareWorker() {
+	return globalThis.navigator?.userAgent === "Cloudflare-Workers";
+}
+
 export function connection(raw: string | undefined, admin = false) {
 	if (!raw) throw Error("missing_config");
 	const url = new URL(raw);
@@ -34,7 +38,9 @@ export function connection(raw: string | undefined, admin = false) {
 		user: decodeURIComponent(url.username),
 		password: decodeURIComponent(url.password),
 		ssl: local ? false : { rejectUnauthorized: true },
-		enableChannelBinding: !local,
+		// pg-cloudflare verifies TLS through Workers sockets, which do not expose
+		// the peer certificate to pg for SCRAM channel binding.
+		enableChannelBinding: !local && !inCloudflareWorker(),
 		max: 4,
 		connectionTimeoutMillis: 6000,
 		idleTimeoutMillis: 10000,
@@ -75,6 +81,15 @@ export async function run<R>(
 }
 let pool: Pool | undefined;
 export const database: Database = async (owner, work) => {
+	if (inCloudflareWorker()) {
+		const requestPool = new Pool(connection(process.env.DATABASE_URL));
+		requestPool.on("error", () => console.error("database_unavailable"));
+		try {
+			return await run(requestPool, owner, work);
+		} finally {
+			await requestPool.end();
+		}
+	}
 	if (!pool) {
 		pool = new Pool(connection(process.env.DATABASE_URL));
 		pool.on("error", () => console.error("database_unavailable"));
