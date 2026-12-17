@@ -43,6 +43,7 @@ export async function ingest(
 	getOwner: () => string,
 ) {
 	const requestId = randomUUID();
+	let stage = "request";
 	try {
 		limit[scope]();
 		const hash = bearer(req);
@@ -68,7 +69,9 @@ export async function ingest(
 			batchId: input.batchId,
 			digest: sha(canonical(input)),
 		};
+		stage = "database_connection";
 		const result = await db(owner, async (q) => {
+			stage = "database_sync_metadata";
 			const [lock] = await q<{ locked: boolean }>(
 				"SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked",
 				[owner + scope],
@@ -94,11 +97,17 @@ export async function ingest(
 			);
 			if ((window?.n ?? 0) >= (scope === "apple" ? 60 : 12))
 				throw new HttpError(429);
-			if (!("records" in input))
-				return { jobId: job.id, ...(await syncGarmin(q, job, input)) };
+			if (!("records" in input)) {
+				stage = "garmin_sync";
+				const synced = await syncGarmin(q, job, input);
+				stage = "database_commit";
+				return { jobId: job.id, ...synced };
+			}
+			stage = "database_apple_write";
 			const accepted = await writeApple(q, job, input.records);
 			const duplicates = input.records.length - accepted;
 			await finish(q, job, accepted, duplicates);
+			stage = "database_commit";
 			return { jobId: job.id, status: 200, accepted, duplicates };
 		});
 		const { status, ...counts } = result;
@@ -108,7 +117,20 @@ export async function ingest(
 			rejected: status === 200 ? 0 : 1,
 		});
 	} catch (e) {
-		return json(e instanceof HttpError ? e.status : 503, {
+		const status = e instanceof HttpError ? e.status : 503;
+		if (status === 503) {
+			console.error("ingest_unavailable", {
+				requestId,
+				scope,
+				stage,
+				garminConfigured:
+					scope === "garmin"
+						? process.env.ENABLE_GARMIN === "true" &&
+							!!process.env.GARMIN_API_KEY
+						: undefined,
+			});
+		}
+		return json(status, {
 			requestId,
 			error: "request_denied",
 		});

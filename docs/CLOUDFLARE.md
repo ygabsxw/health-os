@@ -46,6 +46,8 @@ No dashboard, abra **Workers & Pages → health-os → Settings → Variables an
 
 Use tipo **Secret** para credenciais. A URL administrativa fica no terminal do Mac, em prompt oculto, quando o script solicitar. Valide no domínio HTTPS o login, a sessão depois de recarregar, o acesso anônimo negado e a conexão do painel com o banco. Confira o funcionamento da verificação TLS e das transações no Worker antes de considerar ajustes de driver. Nunca desligue TLS para contornar uma incompatibilidade.
 
+Se o formulário estiver ativo e o envio do login retornar 403, confira `APP_ORIGIN` em **Runtime variables and secrets → Production**. O valor deve ser exatamente a origem exibida pelo navegador, incluindo `https://` e o domínio utilizado, sem caminho, barra final, aspas ou espaços.
+
 ## Escolher a fonte
 
 | Fonte | Uso no Health OS |

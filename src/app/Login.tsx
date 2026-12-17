@@ -129,8 +129,7 @@ export function Login({ ready }: { ready: boolean }) {
 			</fieldset>
 			{!ready && (
 				<p className="notice" role="status">
-					Login desativado até configurar o Neon no arquivo{" "}
-					<code>.env.local</code>.
+					Login indisponível. Confira a configuração do Neon Auth no servidor.
 				</p>
 			)}
 			{message && (
