@@ -12,6 +12,11 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
+      ALLOW_REMOTE_HEALTH: bindings.text("true"),
+      APP_TIMEZONE: bindings.text("America/Sao_Paulo"),
+      ENABLE_GARMIN: bindings.text("true"),
+      ENABLE_NEON_AUTH: bindings.text("true"),
+      ENABLE_NEON_DB: bindings.text("true"),
     },
   }),
 });
