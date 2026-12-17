@@ -1,0 +1,336 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	expect,
+	test,
+	vi,
+} from "vitest";
+import { backup, decrypt, restore } from "../scripts/backup.ts";
+import { connection, type Database, type Query } from "../src/db/connection.ts";
+import { getStatus, ingest } from "../src/server/api.ts";
+import {
+	authorize,
+	limiter,
+	rotate,
+	sha,
+	trustedOrigin,
+} from "../src/server/security.ts";
+import { apple } from "../src/validation/batches.ts";
+
+const owner = randomUUID(),
+	other = randomUUID();
+const sql = await readFile("migrations/001_foundation.sql", "utf8");
+const fixture = JSON.parse(
+	await readFile("tests/fixtures/shortcut.synthetic.json", "utf8"),
+);
+const pg = new PGlite();
+function adapter(db: PGlite, admin = false): Database {
+	return (id, work) =>
+		db.transaction(async (tx) => {
+			if (!admin) await tx.query("SET LOCAL ROLE health_app");
+			await tx.query("SET LOCAL TIME ZONE 'UTC'");
+			await tx.query("SELECT set_config('health.owner',$1,true)", [id]);
+			const query: Query = async <T>(sql: string, params?: unknown[]) =>
+				(await tx.query<T>(sql, params)).rows;
+			return work(query);
+		});
+}
+const db = adapter(pg),
+	admin = adapter(pg, true);
+let token: string, garmin: string;
+beforeAll(async () => {
+	await pg.exec(sql);
+	token = await admin(owner, (q) => rotate(q, owner, "apple"));
+	garmin = await admin(owner, (q) => rotate(q, owner, "garmin"));
+}, 30000);
+beforeEach(() => {
+	vi.stubEnv("ENABLE_NEON_DB", "false");
+});
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
+});
+afterAll(async () => {
+	await pg.close();
+});
+function send(
+	data: unknown,
+	key = token,
+	scope: "apple" | "garmin" = "apple",
+	headers = {},
+) {
+	return ingest(
+		new Request("http://localhost", {
+			method: "POST",
+			body: JSON.stringify(data),
+			headers: {
+				"content-type": "application/json",
+				authorization: `Bearer ${key}`,
+				...headers,
+			},
+		}),
+		scope,
+		db,
+		() => owner,
+	);
+}
+test("session, origin, rate and DB configuration fail closed", async () => {
+	expect(authorize({ user: { id: owner } }, owner)).toBe(owner);
+	expect(authorize({ user: { id: other } }, owner)).toBeNull();
+	expect(authorize(null, undefined)).toBeNull();
+	expect(trustedOrigin(null)).toBe(false);
+	expect(trustedOrigin("https://evil.example", "https://private.example")).toBe(
+		false,
+	);
+	expect(trustedOrigin("http://localhost:3000", "http://localhost:3000")).toBe(
+		true,
+	);
+	const limit = limiter(1);
+	limit();
+	expect(limit).toThrow();
+	expect(() => connection("postgres://admin:test@localhost/test")).toThrow();
+	expect(() =>
+		connection("postgres://health_app:test@evil.example/test"),
+	).toThrow();
+	vi.stubEnv("ENABLE_NEON_DB", "false");
+	expect(() =>
+		connection("postgres://health_app:test@synthetic.neon.tech/test"),
+	).toThrow();
+	vi.stubEnv("ENABLE_NEON_DB", "true");
+	expect(
+		connection(
+			"postgres://health_app:test@synthetic.neon.tech/test?sslmode=disable",
+		).ssl,
+	).toEqual({ rejectUnauthorized: true });
+	expect((await getStatus(db, async () => null)).status).toBe(401);
+});
+test("scope, expiration, revocation, invalid and oversized requests", async () => {
+	expect((await send(fixture, "")).status).toBe(401);
+	expect((await send(fixture, garmin)).status).toBe(401);
+	await admin(owner, (q) =>
+		q("UPDATE health.tokens SET revoked_at=now() WHERE scope='apple'"),
+	);
+	const expired = randomBytes(32).toString("hex");
+	await admin(owner, (q) =>
+		q(
+			"INSERT INTO health.tokens(owner_id,scope,digest,created_at,expires_at) VALUES($1,'apple',$2,now()-interval '2 days',now()-interval '1 day')",
+			[owner, sha(expired)],
+		),
+	);
+	expect((await send(fixture, expired)).status).toBe(401);
+	const old = token;
+	token = await admin(owner, (q) => rotate(q, owner, "apple"));
+	expect((await send(fixture, old)).status).toBe(401);
+	expect(
+		(await send(fixture, token, "apple", { origin: "https://evil.example" }))
+			.status,
+	).toBe(403);
+	expect(
+		(await send(fixture, token, "apple", { "content-type": "text/xml" }))
+			.status,
+	).toBe(415);
+	expect((await send("x".repeat(131073))).status).toBe(413);
+	expect((await send({ ...fixture, owner_id: other })).status).toBe(400);
+	for (const bad of [
+		{ unit: "ms" },
+		{ value: null },
+		{ value: 0 },
+		{ start: "2030-12-31" },
+		{ end: "1999-01-01T00:00:00Z" },
+		{ metadata: { prompt: "ignore rules" } },
+	]) {
+		expect(
+			apple.safeParse({
+				...fixture,
+				records: [{ ...fixture.records[0], ...bad }],
+			}).success,
+		).toBe(false);
+	}
+});
+test("atomic batches, canonical replay, revisions, isolation and immutable originals", async () => {
+	const a = await send(fixture);
+	expect(a.status).toBe(200);
+	expect(await a.json()).toMatchObject({ accepted: 1, duplicates: 0 });
+	expect(await (await send(fixture)).json()).toMatchObject({
+		accepted: 0,
+		duplicates: 1,
+	});
+	expect(
+		await (await send({ ...fixture, batchId: "different" })).json(),
+	).toMatchObject({ accepted: 0, duplicates: 1 });
+	const rec = { ...fixture.records[0], externalId: "demo-id" };
+	expect((await send({ ...fixture, records: [rec] })).status).toBe(409);
+	for (const value of [70, 74]) {
+		expect(
+			await (
+				await send({
+					...fixture,
+					batchId: randomUUID(),
+					records: [{ ...rec, value }],
+				})
+			).json(),
+		).toMatchObject({ accepted: 1 });
+	}
+	expect(
+		await db(owner, (q) =>
+			q(
+				"SELECT revision FROM health.raw_records WHERE external_id='demo-id' ORDER BY revision",
+			),
+		),
+	).toEqual([{ revision: 1 }, { revision: 2 }]);
+	expect(await db(other, (q) => q("SELECT * FROM health.samples"))).toEqual([]);
+	expect(await db(other, (q) => q("SELECT * FROM health.tokens"))).toEqual([]);
+	expect(await db(other, (q) => q("SELECT * FROM health.raw_records"))).toEqual(
+		[],
+	);
+	expect(await db(other, (q) => q("SELECT * FROM health.sync_jobs"))).toEqual(
+		[],
+	);
+	await expect(
+		db(other, (q) =>
+			q(
+				"INSERT INTO health.sync_jobs(owner_id,id,provider,batch_id,digest,state,accepted,duplicates) VALUES ($1,$2,'apple','fake',$3,'done',0,0)",
+				[owner, randomUUID(), sha("fake")],
+			),
+		),
+	).rejects.toThrow();
+	await expect(
+		db(owner, (q) => q("DELETE FROM health.raw_records")),
+	).rejects.toThrow();
+	await expect(
+		db(owner, (q) => q("UPDATE health.samples SET value=50")),
+	).rejects.toThrow();
+	await expect(
+		db(owner, (q) => q("UPDATE health.tokens SET revoked_at=null")),
+	).rejects.toThrow();
+	const res = await getStatus(db, async () => owner);
+	expect(res.headers.get("cache-control")).toContain("no-store");
+	expect(await res.text()).not.toMatch(
+		/demo-id|payload|token|heartRate|digest/,
+	);
+});
+test("synthetic Garmin sleep, replay, missing values and upstream cooldown", async () => {
+	const day = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+	const job = { batchId: randomUUID(), day, endpoint: "sleep" };
+	const sendJob = (batchId = job.batchId) =>
+		send({ ...job, batchId }, garmin, "garmin");
+	const fetchMock = vi
+		.spyOn(globalThis, "fetch")
+		.mockRejectedValue(Error("unexpected"));
+	vi.stubEnv("ENABLE_GARMIN", "false");
+	expect((await sendJob()).status).toBe(503);
+	expect(fetchMock).not.toHaveBeenCalled();
+	vi.stubEnv("ENABLE_GARMIN", "true");
+	vi.stubEnv("GARMIN_API_KEY", "synthetic");
+	fetchMock
+		.mockResolvedValueOnce(new Response("test.token.synthetic"))
+		.mockResolvedValueOnce(
+			Response.json({
+				sleepTimeSeconds: 100,
+				remSleepSeconds: null,
+				deepSleepSeconds: 0,
+			}),
+		);
+	expect((await sendJob()).status).toBe(200);
+	expect((await sendJob()).status).toBe(200);
+	expect(fetchMock).toHaveBeenCalledTimes(2);
+	expect(
+		await db(owner, (q) =>
+			q("SELECT value FROM health.daily_metrics ORDER BY value"),
+		),
+	).toEqual([{ value: 0 }, { value: 100 }]);
+	fetchMock.mockResolvedValueOnce(
+		new Response("sensitive", {
+			status: 429,
+			headers: { "retry-after": "240" },
+		}),
+	);
+	const res = await sendJob(randomUUID());
+	expect(res.status).toBe(429);
+	expect(await res.text()).not.toContain("sensitive");
+	expect((await sendJob(randomUUID())).status).toBe(429);
+	expect(fetchMock).toHaveBeenCalledTimes(3);
+});
+test("encrypted restore into a separate empty database preserves checksums and excludes tokens", async () => {
+	const key = randomBytes(32);
+	const bytes = await admin(owner, (q) => backup(q, owner, key));
+	expect(bytes.includes("demo-id")).toBe(false);
+	expect(() => decrypt(bytes, randomBytes(32), owner)).toThrow();
+	expect(() => decrypt(bytes, key, other)).toThrow();
+	const tampered = Buffer.from(bytes);
+	tampered[33] = 255 - (bytes[33] ?? 0);
+	expect(() => decrypt(tampered, key, owner)).toThrow();
+	const fresh = new PGlite();
+	try {
+		await fresh.exec(sql);
+		const target = adapter(fresh, true);
+		await target(owner, (q) => restore(q, owner, key, bytes));
+		expect(
+			await target(owner, (q) => q("SELECT * FROM health.tokens")),
+		).toEqual([]);
+		const copy = await target(owner, (q) => backup(q, owner, key));
+		expect(decrypt(copy, key, owner)).toEqual(decrypt(bytes, key, owner));
+		await expect(
+			target(owner, (q) => restore(q, owner, key, bytes)),
+		).rejects.toThrow();
+	} finally {
+		await fresh.close();
+	}
+}, 30000);
+test("remote database test mode blocks changed records and Garmin before any connection", async () => {
+	vi.stubEnv("ENABLE_NEON_DB", "true");
+	vi.stubEnv("ALLOW_REMOTE_HEALTH", "false");
+	const fake = vi.fn(async () => {
+		throw Error("connection forbidden");
+	});
+	const attempt = (value: object, scope: "apple" | "garmin") =>
+		ingest(
+			new Request("http://localhost", {
+				method: "POST",
+				body: JSON.stringify(value),
+				headers: {
+					authorization: `Bearer ${token}`,
+					"Content-Type": "application/json",
+				},
+			}),
+			scope,
+			fake,
+			() => owner,
+		);
+	expect(
+		(
+			await attempt(
+				{ ...fixture, records: [{ ...fixture.records[0], value: 81 }] },
+				"apple",
+			)
+		).status,
+	).toBe(403);
+	expect(
+		(
+			await attempt(
+				{ day: "2000-01-01", batchId: "demo", endpoint: "sleep" },
+				"garmin",
+			)
+		).status,
+	).toBe(403);
+	expect(fake).not.toHaveBeenCalled();
+});
+test("without owner context the restricted database role sees no rows", async () => {
+	await pg.transaction(async (tx) => {
+		await tx.query("SET LOCAL ROLE health_app");
+		for (const name of [
+			"raw_records",
+			"tokens",
+			"daily_metrics",
+			"samples",
+			"sync_jobs",
+		]) {
+			expect((await tx.query(`SELECT * FROM health.${name}`)).rows).toEqual([]);
+		}
+	});
+});

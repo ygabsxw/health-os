@@ -3,6 +3,8 @@
 ## Objetivo e restrições
 PWA instalável no iPhone e acessível no Mac/desktop, um único usuário, sem assinatura recorrente como meta. Garmin CIRQA 24/7 como fonte fisiológica principal; no Jiu-Jitsu, usada no bíceps. Apple Watch complementa treinos e sensores. Atalhos iOS evitam app nativo pago. Entrada manual é fallback de primeira classe. Sem diagnóstico ou aconselhamento médico automatizado.
 
+O titular será o único usuário. Projetar a experiência como se qualquer pessoa fosse usá-la pela primeira vez, com navegação clara, linguagem acessível e preferências ajustáveis. Usar os hábitos do titular como referência para os fluxos, mantendo metas e escolhas pessoais nas configurações.
+
 ## Navegação
 | Área | Funcionalidades |
 |---|---|

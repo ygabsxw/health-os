@@ -3,6 +3,8 @@
 ## Missão
 Construir uma PWA privada, de usuário único, para saúde, treino, sono, alimentação e hábitos. Priorizar utilidade pessoal, confiabilidade, privacidade e custo recorrente zero; não é produto médico nem pesquisa científica formal. Interface pt-BR, código e identificadores em inglês, unidades SI, timezone configurável (America/Sao_Paulo inicialmente).
 
+Projetar telas e fluxos para qualquer pessoa conseguir usá-los sem conhecer o projeto. Manter preferências do titular configuráveis e o acesso restrito à sua conta. Cadastro público e gestão de múltiplas contas ficam fora do escopo.
+
 ## Leia antes de alterar
 - `docs/PRODUCT.md`: escopo e UX.
 - `docs/ARCHITECTURE.md`: stack, contratos, dados e decisões.

@@ -1,0 +1,335 @@
+import { useState } from "react";
+import type { Daily, Overview } from "@/engines/overview";
+import { Ratings } from "./Checkin";
+import {
+	clock,
+	date,
+	duration,
+	format,
+	Icon,
+	type Indicator,
+	indicators,
+	Ring,
+	read,
+	Trend,
+} from "./ui";
+
+type Open = (day: string) => void;
+export function Summary({
+	row,
+	models,
+	select,
+}: {
+	row: Daily;
+	models: Overview["models"];
+	select: (key: Indicator) => void;
+}) {
+	const items = [
+		{
+			key: "recovery",
+			icon: "heart",
+			report: row.recovery,
+			sub: `Modelo ${models.recovery}`,
+			extra: "",
+		},
+		{
+			key: "sleep",
+			icon: "sleep",
+			report: row.sleep.score,
+			sub: duration(row.sleep.minutes),
+			extra:
+				row.sleep.target === null ? "" : ` de ${duration(row.sleep.target)}`,
+		},
+		{
+			key: "strain",
+			icon: "bolt",
+			report: row.load,
+			sub: format(row.load.value, " TRIMP", 1),
+			extra: "",
+		},
+	] as const;
+	return (
+		<section className="metrics" aria-label="Indicadores do dia">
+			{items.map(({ key, icon, report, sub, extra }) => {
+				const value = read(row, key);
+				return (
+					<button
+						type="button"
+						key={key}
+						className={`tile metric ${key}`}
+						onClick={() => select(key)}
+					>
+						<span className="metricTitle">
+							<Icon name={icon} />
+							{indicators[key]}
+							<Icon name="right" size={15} />
+						</span>
+						<Ring
+							value={value}
+							max={key === "strain" ? 21 : 100}
+							unit={key === "strain" ? "/21" : key === "sleep" ? "%" : " pts"}
+						/>
+						<span className="metricDesc">
+							{value === null
+								? (report.reasons[0] ?? "Referência pendente.")
+								: `${sub}${extra}`}
+						</span>
+						<span className="coverage">
+							{format(report.coverage * 100, "%")} de cobertura ·{" "}
+							{value === null ? "indisponível" : report.confidence}
+						</span>
+					</button>
+				);
+			})}
+		</section>
+	);
+}
+export function Week({
+	days,
+	open,
+	focus,
+	choose,
+}: {
+	days: Daily[];
+	open: Open;
+	focus: Indicator;
+	choose: (v: Indicator) => void;
+}) {
+	return (
+		<section className="tile week" id="week">
+			<div className="bar">
+				<h2>Últimos 7 dias</h2>
+				<select
+					aria-label="Indicador do gráfico"
+					value={focus}
+					onChange={(e) => choose(e.target.value as Indicator)}
+				>
+					{(Object.keys(indicators) as Indicator[]).map((k) => (
+						<option key={k} value={k}>
+							{indicators[k]}
+						</option>
+					))}
+				</select>
+			</div>
+			<Trend days={days.slice(-7)} indicator={focus} open={open} />
+		</section>
+	);
+}
+export function Night({ row, zone }: { row: Daily; zone: string }) {
+	const s = row.sleep;
+	const stages = [
+		["Leve", s.light],
+		["Profundo", s.deep],
+		["REM", s.rem],
+		["Acordado", s.awake],
+	] as const;
+	const colors = ["#a49bff", "#7565df", "#6ed7c9", "#f6bb79"];
+	const total = stages.reduce((n, [, v]) => n + (v ?? 0), 0);
+	const details = [
+		["Tempo na cama", duration(s.inBed)],
+		["Eficiência", format(s.efficiency, "%")],
+		["Cochilos", duration(s.nap)],
+		["Vigília após adormecer", duration(s.waso)],
+		["Dívida em 5 noites", duration(s.debt)],
+		["Variação do ponto médio", duration(s.schedule.variability)],
+		["Jet lag social", duration(s.schedule.socialJetlag)],
+		[
+			"Horário de sono",
+			s.start && s.wake
+				? `${clock(s.start, zone)} – ${clock(s.wake, zone)}`
+				: "—",
+		],
+	];
+	return (
+		<div className="night">
+			<section className="tile sleep nightHead">
+				<Ring value={s.score.value} max={100} unit="%" />
+				<div>
+					<h2>Tempo dormindo</h2>
+					<strong>{duration(s.minutes)}</strong>
+					<p>
+						Meta {duration(s.target)} · {s.score.confidence}
+					</p>
+					{s.score.reasons.map((reason) => (
+						<p key={reason}>{reason}</p>
+					))}
+				</div>
+			</section>
+			<section className="tile">
+				<h2>Estágios estimados</h2>
+				{total > 0 ? (
+					<svg viewBox="0 0 100 5" className="stages" aria-hidden="true">
+						{stages.map(([name, n], i) => (
+							<rect
+								key={name}
+								x={
+									(100 *
+										stages.slice(0, i).reduce((a, [, v]) => a + (v ?? 0), 0)) /
+									total
+								}
+								width={(100 * (n ?? 0)) / total}
+								height="5"
+								fill={colors[i]}
+							/>
+						))}
+					</svg>
+				) : (
+					<p>Sem estágios registrados.</p>
+				)}
+				<dl>
+					{stages.map(([name, n], i) => (
+						<div key={name}>
+							<dt>
+								<svg aria-hidden="true" width="11" height="11">
+									<circle cx="5.5" cy="5.5" r="5" fill={colors[i]} />
+								</svg>
+								{name}
+							</dt>
+							<dd>{duration(n)}</dd>
+						</div>
+					))}
+				</dl>
+				<p>
+					Proporção das durações disponíveis. A ordem das fases não foi medida.
+				</p>
+			</section>
+			<section className="tile">
+				<h2>Detalhes da noite</h2>
+				<dl>
+					{details.map(([name, v]) => (
+						<div key={name}>
+							<dt>{name}</dt>
+							<dd>{v}</dd>
+						</div>
+					))}
+				</dl>
+			</section>
+		</div>
+	);
+}
+export function History({ days, open }: { days: Daily[]; open: Open }) {
+	const [count, setCount] = useState(7);
+	return (
+		<section className="tile history">
+			<div className="bar">
+				<h2>Resumo diário</h2>
+				<select
+					aria-label="Período do histórico"
+					value={count}
+					onChange={(e) => setCount(Number(e.target.value))}
+				>
+					{[7, 14, 30].map((n) => (
+						<option value={n} key={n}>
+							{n} dias
+						</option>
+					))}
+				</select>
+			</div>
+			<div className="record columns">
+				<span>Dia</span>
+				<span>Recup.</span>
+				<span>Sono</span>
+				<span>Strain</span>
+				<span>Check-in</span>
+			</div>
+			{days
+				.slice(-count)
+				.reverse()
+				.map((d) => (
+					<button
+						className="record"
+						type="button"
+						key={d.day}
+						onClick={() => open(d.day)}
+					>
+						<span>{date(d.day, { day: "2-digit", month: "2-digit" })}</span>
+						<span>{format(d.recovery.value, " pts")}</span>
+						<span>{duration(d.sleep.minutes)}</span>
+						<span>{format(d.strain, "", 1)}</span>
+						<span>{d.checkin ? <Icon name="check" size={17} /> : "—"}</span>
+					</button>
+				))}
+		</section>
+	);
+}
+export function Diary({
+	row,
+	models,
+	select,
+}: {
+	row: Daily;
+	models: Overview["models"];
+	select: (k: Indicator) => void;
+}) {
+	return (
+		<>
+			<Summary row={row} models={models} select={select} />
+			<section className="tile">
+				<h2>Check-in do dia</h2>
+				{row.checkin ? (
+					<Ratings entry={row.checkin} />
+				) : (
+					<p>Sem registro para esta data.</p>
+				)}
+			</section>
+		</>
+	);
+}
+
+export function Sources({
+	data,
+	reload,
+}: {
+	data: Overview;
+	reload: () => void;
+}) {
+	return (
+		<section className="tile sources">
+			<div className="bar">
+				<h2>Sincronização</h2>
+				<button className="textBtn" type="button" onClick={reload}>
+					<Icon name="sync" size={17} /> Atualizar
+				</button>
+			</div>
+			{(["garmin", "apple"] as const).map((key) => {
+				const source = data.sources.find((s) => s.provider === key);
+				const stale =
+					source &&
+					Date.parse(data.at) - Date.parse(source.updated) > 36 * 3600000;
+				return (
+					<article key={key}>
+						<h3>{key === "garmin" ? "Garmin" : "Apple Saúde"}</h3>
+						<p>
+							{data.persistence === "demo"
+								? "Exemplo sem conexão"
+								: !source
+									? "Sem sincronizações"
+									: source.state === "failed"
+										? "Última sincronização falhou"
+										: stale
+											? "Dados antigos · mais de 36 horas"
+											: "Sincronização concluída"}
+						</p>
+						{source && (
+							<p>
+								{new Date(source.updated).toLocaleString("pt-BR", {
+									timeZone: data.zone,
+								})}{" "}
+								· {source.accepted} novos · {source.duplicates} duplicados
+							</p>
+						)}
+					</article>
+				);
+			})}
+			<p>
+				Atualizar consulta os registros do Health OS. A sincronização automática
+				continua desativada.
+			</p>
+			<h3>Instalar no iPhone</h3>
+			<p>
+				Com o site disponível por HTTPS, abra no Safari e escolha Compartilhar →
+				Adicionar à Tela de Início. Os dados privados exigem conexão.
+			</p>
+		</section>
+	);
+}

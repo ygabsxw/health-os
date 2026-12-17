@@ -1,0 +1,103 @@
+import { z } from "zod";
+import { record } from "../db/checkins.ts";
+import type { Database } from "../db/connection.ts";
+import { compute, selection } from "../db/lab.ts";
+import { battery, status } from "../db/records.ts";
+import { defaults, localDay, shift } from "../engines/contracts.ts";
+import { type Overview, summarize } from "../engines/overview.ts";
+import { readBody } from "../validation/batches.ts";
+import { entry } from "../validation/checkin.ts";
+import { maySave, zone } from "./lab.ts";
+import { HttpError, limiter, trustedRequest } from "./security.ts";
+
+const reads = limiter(30),
+	writes = limiter(12);
+const range = z.strictObject({ end: z.iso.date().optional() });
+function json(value: object, code = 200) {
+	return Response.json(value, {
+		status: code,
+		headers: { "Cache-Control": "private, no-store" },
+	});
+}
+export async function dashboard(
+	req: Request,
+	db: Database,
+	session: () => Promise<string | null>,
+	now = new Date(),
+) {
+	try {
+		const owner = await session();
+		if (!owner) throw new HttpError(401);
+		const url = new URL(req.url);
+		const timezone = zone(),
+			today = localDay(now, timezone),
+			at = now.toISOString();
+		if (req.method === "POST") {
+			writes();
+			if (!trustedRequest(req) || url.search || !maySave())
+				throw new HttpError(403);
+			const input = entry.parse(await readBody(req, 512));
+			if (input.day !== today) throw new HttpError(409);
+			const saved = await db(owner, (q) => record(q, owner, input));
+			return json({ revision: saved.revision });
+		}
+		if (req.method !== "GET") throw new HttpError(405);
+		reads();
+		const end = range.parse(Object.fromEntries(url.searchParams)).end ?? today;
+		if (end > today || end < "1900-02-01") throw new HttpError(400);
+		const data = await db<Overview>(owner, async (q) => {
+			const { models } = await selection(q);
+			const { results, checkins } = await compute(
+				q,
+				owner,
+				shift(end, -29),
+				end,
+				at,
+				timezone,
+				defaults,
+				true,
+			);
+			const days = results.map((r) => {
+				const item = checkins?.find((s) => s.day === r.day);
+				return summarize(
+					r,
+					models,
+					item
+						? entry.parse({
+								day: item.day,
+								revision: item.revision,
+								energy: item.energy,
+								fatigue: item.fatigue,
+								stress: item.stress,
+								soreness: item.soreness,
+							})
+						: null,
+				);
+			});
+			return {
+				today,
+				at,
+				zone: timezone,
+				days,
+				models,
+				sources: await status(q),
+				battery: end === today ? await battery(q, today, at) : null,
+				persistence: !maySave()
+					? "blocked"
+					: !checkins
+						? "migration"
+						: "enabled",
+			};
+		});
+		return json(data);
+	} catch (error) {
+		return json(
+			{ error: "unavailable" },
+			error instanceof HttpError
+				? error.status
+				: error instanceof z.ZodError
+					? 400
+					: 503,
+		);
+	}
+}

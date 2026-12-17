@@ -1,0 +1,629 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { muscles, relativeVolumes } from "@/engines/training";
+import { totals, type Workout, workout } from "@/validation/workouts";
+import { RestTimer } from "./RestTimer";
+import { TrainingHistory } from "./TrainingHistory";
+import { useTraining } from "./useTraining";
+
+function number(fields: FormData, key: string) {
+	const value = fields.get(key);
+	return typeof value === "string" && value.trim() ? Number(value) : undefined;
+}
+function optional(fields: FormData, key: string) {
+	const value = fields.get(key);
+	return typeof value === "string" && value.trim() ? value : undefined;
+}
+function localTime(at: string) {
+	const date = new Date(at);
+	return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+		.toISOString()
+		.slice(0, 16);
+}
+export function Training({ timezone }: { timezone: string }) {
+	const {
+		library,
+		setLibrary,
+		setTemporary,
+		busy,
+		setBusy,
+		message,
+		setMessage,
+		persist,
+		extras,
+		records,
+		change,
+	} = useTraining();
+	const [kind, setKind] = useState<Workout["kind"]>("strength");
+	const [rows, setRows] = useState(1);
+	const [seed, setSeed] = useState<Workout | null>(null);
+	const [formKey, setFormKey] = useState(0);
+	const [editing, setEditing] = useState(false);
+	const expected = useRef("");
+	const retry = useRef<{ id: string; signature: string } | null>(null);
+	function reuse(value: Workout, edit = false) {
+		setSeed(value);
+		setEditing(edit);
+		expected.current = edit ? (library.originals[value.id] ?? "") : "";
+		setKind(value.kind);
+		setRows(
+			value.kind === "strength" ? value.sets.length : value.rounds.length,
+		);
+		setFormKey((key) => key + 1);
+		document.getElementById("workout-form")?.scrollIntoView();
+	}
+	function reset() {
+		setSeed(null);
+		setEditing(false);
+		setRows(kind === "strength" ? 1 : 0);
+		setFormKey((key) => key + 1);
+	}
+	async function submit(form: HTMLFormElement) {
+		const fields = new FormData(form);
+		const start = new Date(String(fields.get("start")));
+		const minutes = number(fields, "minutes");
+		const common = {
+			id: editing && seed ? seed.id : crypto.randomUUID(),
+			startedAt:
+				editing && seed && fields.get("start") === localTime(seed.startedAt)
+					? seed.startedAt
+					: Number.isFinite(start.getTime())
+						? start.toISOString()
+						: "",
+			minutes,
+			rpe: number(fields, "rpe"),
+		};
+		const candidate =
+			kind === "strength"
+				? {
+						...common,
+						kind,
+						sets: Array.from({ length: rows }, (_, i) => ({
+							exercise: fields.get(`exercise-${i}`),
+							reps: number(fields, `reps-${i}`),
+							kg: number(fields, `kg-${i}`),
+							rir: number(fields, `rir-${i}`),
+							warmup: fields.has(`warmup-${i}`),
+							muscle: optional(fields, `muscle-${i}`),
+							secondary: optional(fields, `secondary-${i}`),
+							side: optional(fields, `side-${i}`),
+							rest: number(fields, `pause-${i}`),
+							rpe: number(fields, `effort-${i}`),
+						})),
+					}
+				: {
+						...common,
+						kind,
+						gear: fields.get("gear"),
+						practice: fields.get("practice"),
+						regions: fields.getAll("regions"),
+						sensor: optional(fields, "sensor"),
+						signal: optional(fields, "signal"),
+						rounds: Array.from({ length: rows }, (_, i) => ({
+							seconds: number(fields, `round-${i}`),
+							rest: number(fields, `rest-${i}`),
+						})),
+					};
+		const parsed = workout.safeParse(candidate);
+		if (
+			!parsed.success ||
+			start.getTime() + parsed.data.minutes * 60000 > Date.now()
+		) {
+			setMessage(
+				"Confira os campos, o fim do treino e a duração total dos rounds e pausas.",
+			);
+			return;
+		}
+		if (editing) {
+			if (
+				await change([
+					{
+						category: "edit",
+						value: parsed.data,
+						previous: expected.current,
+					},
+				])
+			)
+				reset();
+			return;
+		}
+		const signature = JSON.stringify({ ...parsed.data, id: null });
+		const entry = {
+			...parsed.data,
+			id:
+				retry.current?.signature === signature
+					? retry.current.id
+					: parsed.data.id,
+		};
+		retry.current = { signature, id: entry.id };
+		setBusy(true);
+		setMessage("");
+		try {
+			if (persist) {
+				const res = await fetch("/api/workouts", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(entry),
+				});
+				if (res.status === 401) {
+					window.location.replace("/");
+					return;
+				}
+				if (!res.ok) throw Error();
+				setLibrary((current) => ({
+					...current,
+					items: [
+						entry,
+						...current.items.filter((item) => item.id !== entry.id),
+					],
+				}));
+			} else setTemporary((current) => [entry, ...current]);
+			reset();
+			retry.current = null;
+			setMessage(persist ? "Treino salvo." : "Treino registrado nesta aba.");
+		} catch {
+			setMessage(
+				"O salvamento não foi confirmado. Tente novamente com os mesmos dados.",
+			);
+		} finally {
+			setBusy(false);
+		}
+	}
+	return (
+		<>
+			<p>
+				{persist
+					? "Registre uma sessão concluída."
+					: library.canSave
+						? "A migração 004 habilita o histórico. Nesta tela, os registros ficam na memória da aba."
+						: "Os novos registros ficam na memória desta aba até sair ou recarregar."}
+			</p>
+			<RestTimer />
+			<form
+				id="workout-form"
+				key={formKey}
+				onSubmit={(e) => {
+					e.preventDefault();
+					if (!busy) void submit(e.currentTarget);
+				}}
+			>
+				<fieldset disabled={busy}>
+					<legend>{editing ? "Editar sessão" : "Nova sessão"}</legend>
+					<div className="controls">
+						<label>
+							Modalidade
+							<select
+								value={kind}
+								disabled={editing}
+								onChange={(e) => {
+									const next =
+										e.target.value === "strength" ? "strength" : "jiu";
+									setKind(next);
+									setSeed(null);
+									setFormKey((key) => key + 1);
+									setRows(next === "strength" ? 1 : 0);
+								}}
+							>
+								<option value="strength">Musculação</option>
+								<option value="jiu">Jiu-Jitsu</option>
+							</select>
+						</label>
+						<label>
+							Início no horário deste dispositivo
+							<input
+								name="start"
+								type="datetime-local"
+								defaultValue={
+									editing && seed ? localTime(seed.startedAt) : undefined
+								}
+								required
+							/>
+						</label>
+						<label>
+							Duração em minutos
+							<input
+								name="minutes"
+								defaultValue={seed?.minutes}
+								type="number"
+								min="1"
+								max="720"
+								required
+							/>
+						</label>
+						<label>
+							Esforço percebido (0–10)
+							<input
+								name="rpe"
+								defaultValue={seed?.rpe}
+								type="number"
+								min="0"
+								max="10"
+								step=".5"
+							/>
+						</label>
+						{kind === "jiu" && (
+							<>
+								<label>
+									Modalidade de luta
+									<select
+										name="gear"
+										defaultValue={seed?.kind === "jiu" ? seed.gear : undefined}
+									>
+										<option value="gi">Gi</option>
+										<option value="nogi">No-Gi</option>
+									</select>
+								</label>
+								<label>
+									Tipo de sessão
+									<select
+										name="practice"
+										defaultValue={
+											seed?.kind === "jiu" ? seed.practice : undefined
+										}
+									>
+										<option value="technique">Técnica</option>
+										<option value="sparring">Rolas</option>
+										<option value="competition">Competição</option>
+									</select>
+								</label>
+							</>
+						)}
+					</div>
+					{kind === "jiu" && (
+						<fieldset>
+							<legend>Regiões com fadiga relatada</legend>
+							<div className="region-select">
+								{Object.entries(muscles).map(([key, label]) => (
+									<label key={key}>
+										<input
+											className="warmup"
+											name="regions"
+											type="checkbox"
+											value={key}
+											defaultChecked={
+												seed?.kind === "jiu" &&
+												seed.regions?.some((region) => region === key)
+											}
+										/>{" "}
+										{label}
+									</label>
+								))}
+							</div>
+							<div className="controls">
+								<label>
+									Posição do sensor
+									<input
+										name="sensor"
+										maxLength={60}
+										placeholder="Ex. bíceps"
+										defaultValue={
+											seed?.kind === "jiu" ? seed.sensor : undefined
+										}
+									/>
+								</label>
+								<label>
+									Qualidade do sinal
+									<select
+										name="signal"
+										defaultValue={seed?.kind === "jiu" ? seed.signal : ""}
+									>
+										<option value="">Sem avaliação</option>
+										<option value="good">Boa</option>
+										<option value="partial">Parcial</option>
+										<option value="poor">Ruim</option>
+									</select>
+								</label>
+							</div>
+						</fieldset>
+					)}
+					{Array.from({ length: rows }, (_, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: The form adds and removes rows only at the end.
+						<fieldset key={`${kind}-${i}`}>
+							<legend>
+								{kind === "strength" ? `Série ${i + 1}` : `Round ${i + 1}`}
+							</legend>
+							<div className="controls">
+								{kind === "strength" ? (
+									<>
+										<label>
+											Exercício
+											<input
+												name={`exercise-${i}`}
+												defaultValue={
+													seed?.kind === "strength"
+														? seed.sets[i]?.exercise
+														: undefined
+												}
+												required
+												maxLength={80}
+											/>
+										</label>
+										<label>
+											Repetições
+											<input
+												name={`reps-${i}`}
+												defaultValue={
+													seed?.kind === "strength"
+														? seed.sets[i]?.reps
+														: undefined
+												}
+												type="number"
+												min="1"
+												max="200"
+												required
+											/>
+										</label>
+										<label>
+											Carga (kg)
+											<input
+												name={`kg-${i}`}
+												defaultValue={
+													seed?.kind === "strength"
+														? seed.sets[i]?.kg
+														: undefined
+												}
+												type="number"
+												min="0"
+												max="1500"
+												step=".01"
+												required
+											/>
+										</label>
+										<label>
+											Repetições em reserva
+											<input
+												name={`rir-${i}`}
+												defaultValue={
+													seed?.kind === "strength"
+														? seed.sets[i]?.rir
+														: undefined
+												}
+												type="number"
+												min="0"
+												max="10"
+											/>
+										</label>
+										{(["muscle", "secondary"] as const).map((key) => (
+											<label key={key}>
+												{key === "muscle"
+													? "Músculo primário"
+													: "Músculo secundário"}
+												<select
+													name={`${key}-${i}`}
+													defaultValue={
+														seed?.kind === "strength"
+															? seed.sets[i]?.[key]
+															: undefined
+													}
+												>
+													<option value="">Sem indicação</option>
+													{Object.entries(muscles).map(([value, label]) => (
+														<option key={value} value={value}>
+															{label}
+														</option>
+													))}
+												</select>
+											</label>
+										))}
+										<label>
+											Lado
+											<select
+												name={`side-${i}`}
+												defaultValue={
+													seed?.kind === "strength"
+														? seed.sets[i]?.side
+														: undefined
+												}
+											>
+												<option value="">Sem indicação</option>
+												<option value="both">Ambos</option>
+												<option value="left">Esquerdo</option>
+												<option value="right">Direito</option>
+											</select>
+										</label>
+										<label>
+											Descanso (s)
+											<input
+												name={`pause-${i}`}
+												type="number"
+												min="0"
+												max="1800"
+												defaultValue={
+													seed?.kind === "strength"
+														? seed.sets[i]?.rest
+														: undefined
+												}
+											/>
+										</label>
+										<label>
+											RPE da série
+											<input
+												name={`effort-${i}`}
+												type="number"
+												min="0"
+												max="10"
+												step=".5"
+												defaultValue={
+													seed?.kind === "strength"
+														? seed.sets[i]?.rpe
+														: undefined
+												}
+											/>
+										</label>
+										<label>
+											Aquecimento{" "}
+											<input
+												name={`warmup-${i}`}
+												defaultChecked={
+													seed?.kind === "strength"
+														? seed.sets[i]?.warmup
+														: undefined
+												}
+												type="checkbox"
+												className="warmup"
+											/>
+										</label>
+									</>
+								) : (
+									<>
+										<label>
+											Duração (s)
+											<input
+												name={`round-${i}`}
+												defaultValue={
+													seed?.kind === "jiu"
+														? seed.rounds[i]?.seconds
+														: undefined
+												}
+												type="number"
+												min="1"
+												max="1800"
+												required
+											/>
+										</label>
+										<label>
+											Pausa após o round (s)
+											<input
+												name={`rest-${i}`}
+												defaultValue={
+													seed?.kind === "jiu"
+														? seed.rounds[i]?.rest
+														: undefined
+												}
+												type="number"
+												min="0"
+												max="1800"
+											/>
+										</label>
+									</>
+								)}
+							</div>
+						</fieldset>
+					))}
+					<div className="actions">
+						<button
+							type="button"
+							disabled={rows >= (kind === "strength" ? 100 : 50)}
+							onClick={() => setRows((n) => n + 1)}
+						>
+							{kind === "strength" ? "Adicionar série" : "Adicionar round"}
+						</button>
+						{rows > (kind === "strength" ? 1 : 0) && (
+							<button type="button" onClick={() => setRows((n) => n - 1)}>
+								Remover última linha
+							</button>
+						)}
+					</div>
+					{editing && (
+						<button type="button" onClick={reset}>
+							Cancelar edição
+						</button>
+					)}
+					<button className="primary" type="submit">
+						{busy
+							? "Aguarde…"
+							: persist
+								? "Salvar treino"
+								: "Registrar nesta aba"}
+					</button>
+				</fieldset>
+			</form>
+			<p role="status">{message}</p>
+			<TrainingHistory
+				records={records}
+				extras={extras}
+				change={change}
+				busy={busy}
+				reuse={reuse}
+				timezone={timezone}
+			/>
+			<section>
+				<h2>Sessões recentes</h2>
+				{!records.length && <p>Nenhum treino registrado.</p>}
+				{records.slice(0, 50).map((item) => {
+					const load = totals(item);
+					return (
+						<details key={item.id}>
+							<summary>
+								{item.kind === "strength"
+									? "Musculação"
+									: `Jiu-Jitsu · ${item.gear === "gi" ? "Gi" : "No-Gi"}`}{" "}
+								· {new Date(item.startedAt).toLocaleString("pt-BR")} ·{" "}
+								{item.minutes} min
+							</summary>
+							<div className="actions">
+								<button
+									type="button"
+									disabled={busy}
+									onClick={() => reuse(item, true)}
+								>
+									Editar sessão
+								</button>
+							</div>
+							{Object.values(extras.links).some((id) => id === item.id) && (
+								<p>Atividade importada vinculada.</p>
+							)}
+							{load.volume !== null && (
+								<p>
+									Volume de trabalho {load.volume.toLocaleString("pt-BR")} kg ×
+									reps
+								</p>
+							)}
+							{item.kind === "strength" && (
+								<details>
+									<summary>Volume por exercício</summary>
+									<p>
+										Referência de 100% corresponde ao maior volume em uma sessão
+										anterior do mesmo exercício.
+									</p>
+									<ul>
+										{relativeVolumes(item, records).map(
+											({ exercise, volume, ratio }) => (
+												<li key={exercise}>
+													{exercise} · {volume.toLocaleString("pt-BR")} kg ×
+													reps ·{" "}
+													{ratio === null
+														? "Sem referência"
+														: ratio.toLocaleString("pt-BR", {
+																style: "percent",
+																maximumFractionDigits: 0,
+															})}
+												</li>
+											),
+										)}
+									</ul>
+								</details>
+							)}
+							{load.srpe !== null && (
+								<p>sRPE {load.srpe.toLocaleString("pt-BR")} UA</p>
+							)}
+							{item.kind === "strength" ? (
+								<ul>
+									{item.sets.map((set, i) => (
+										// biome-ignore lint/suspicious/noArrayIndexKey: Saved series are immutable and ordered.
+										<li key={`set-${i + 1}-${set.exercise}`}>
+											{set.exercise} · {set.reps} × {set.kg} kg
+											{set.warmup ? " · aquecimento" : ""}
+											{set.rir !== undefined ? ` · RIR ${set.rir}` : ""}
+										</li>
+									))}
+								</ul>
+							) : (
+								<ul>
+									{item.rounds.map((r, i) => (
+										// biome-ignore lint/suspicious/noArrayIndexKey: Saved rounds are immutable and ordered.
+										<li key={`round-${i + 1}-${r.seconds}`}>
+											Round {i + 1} · {r.seconds} s
+											{r.rest !== undefined ? ` · pausa ${r.rest} s` : ""}
+										</li>
+									))}
+								</ul>
+							)}
+						</details>
+					);
+				})}
+			</section>
+		</>
+	);
+}

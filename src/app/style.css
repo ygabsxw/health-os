@@ -1,0 +1,153 @@
+@import "tailwindcss" source(none);
+@source "./";
+:root {
+	color-scheme: dark;
+}
+body {
+	margin: 0;
+	background: #071112;
+	color: #f2f7f6;
+	font:
+		16px / 1.5 system-ui,
+		sans-serif;
+}
+main {
+	min-height: 100svh;
+	background:
+		url("/landscape.svg") center bottom / cover no-repeat,
+		radial-gradient(ellipse at 50% 80%, #144039, transparent 70%);
+	display: flex;
+	flex-direction: column;
+}
+header {
+	padding: clamp(20px, 4vw, 52px) 5vw;
+}
+.brand,
+.privacy {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.brand {
+	font-size: 24px;
+	font-weight: 650;
+	letter-spacing: -1px;
+}
+.brand svg {
+	color: #78efc3;
+}
+.privacy {
+	font-size: 14px;
+	color: #b5c6c5;
+}
+.stage {
+	flex: 1;
+	display: grid;
+	place-items: center;
+	align-content: center;
+	gap: 12px;
+	padding: 20px 18px 12vh;
+}
+.panel {
+	width: min(100%, 420px);
+	background: #0d1c1def;
+	border: 1px solid #304442;
+	border-radius: 26px;
+	padding: clamp(24px, 5vw, 38px);
+	box-shadow: 0 24px 60px #02090a55;
+}
+h1 {
+	font-size: 32px;
+	letter-spacing: -1.2px;
+	font-weight: 600;
+	line-height: 1.25;
+}
+p {
+	font-size: 15px;
+	color: #b5c6c5;
+	margin-top: 7px;
+}
+fieldset {
+	margin-top: 26px;
+}
+label {
+	display: block;
+	margin: 18px 0 8px;
+	font-size: 14px;
+	font-weight: 550;
+}
+input {
+	padding: 14px 15px;
+	background: #081415;
+	border: 1px solid #354a48;
+	width: 100%;
+	border-radius: 12px;
+}
+#password {
+	padding-right: 52px;
+}
+input::placeholder {
+	color: #90a5a4;
+}
+button {
+	cursor: pointer;
+}
+button:disabled,
+input:disabled {
+	cursor: not-allowed;
+}
+.reveal {
+	position: absolute;
+	inset: 0 0 0 auto;
+	padding: 0 16px;
+	color: #b5c6c5;
+}
+.primary {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: center;
+	background: #7aebc1;
+	width: 100%;
+	font-weight: 650;
+	color: #07231d;
+	border-radius: 12px;
+	padding: 13px 0;
+	margin-top: 26px;
+}
+.primary span {
+	font-size: 22px;
+	line-height: 1;
+}
+.primary:disabled {
+	background: #87b9aa;
+}
+.primary:enabled:hover {
+	background: #a4f7d7;
+}
+:focus-visible {
+	outline: 2px solid #93ffcf;
+	outline-offset: 3px;
+}
+.notice {
+	font-size: 14px;
+	padding: 12px 15px;
+	border: 1px solid #e9c37b33;
+	background: #25251f;
+	border-radius: 12px;
+	color: #f4d394;
+	margin-top: 18px;
+	max-width: 420px;
+}
+@media (max-width: 500px) {
+	.privacy {
+		font-size: 12px;
+		gap: 5px;
+	}
+	.brand {
+		font-size: 21px;
+	}
+	.stage {
+		padding-bottom: 8vh;
+	}
+}

@@ -1,0 +1,13 @@
+.env*
+.private
+.neon
+*.key
+*.enc
+*.fit
+*.zip
+*.gpx
+*.csv
+*.xml
+*.dump
+test-results
+playwright-report

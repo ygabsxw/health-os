@@ -1,0 +1,288 @@
+.lab {
+	--accent: #7aebc1;
+	--muted: #afc6c1;
+	--line: #29413f;
+	--surface: #0e2021;
+	--page: #071112;
+	background:
+		radial-gradient(ellipse at 80% 0%, #32756327, transparent 50%), var(--page);
+	padding: 0 5vw 6rem;
+}
+.lab header,
+.workspace {
+	width: min(100%, 1100px);
+	margin: 0 auto;
+}
+.lab header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-size: 0.875rem;
+	color: var(--muted);
+	padding: 26px 0;
+	border-bottom: 1px solid var(--line);
+	margin-bottom: 38px;
+}
+.lab a,
+.result {
+	color: var(--accent);
+}
+.lab h1 {
+	font-size: clamp(2rem, 5vw, 3rem);
+	letter-spacing: -0.05em;
+}
+.lab p,
+.lab legend {
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+.lab .banner,
+.empty {
+	border: 1px solid var(--line);
+	padding: 16px;
+	border-radius: 14px;
+	margin: 18px 0;
+	background: var(--surface);
+}
+.toggle,
+.actions {
+	display: flex;
+	gap: 6px;
+	margin: 26px 0 16px;
+	flex-wrap: wrap;
+}
+.toggle button,
+.actions button {
+	font-size: 0.9rem;
+	padding: 11px 16px;
+	border-radius: 24px;
+	border: 1px solid var(--line);
+}
+.toggle button[aria-pressed="true"],
+.actions button:hover {
+	background: var(--accent);
+	color: var(--page);
+}
+.lab label,
+.lab fieldset,
+.lab .primary {
+	margin: 0;
+	min-width: 0;
+}
+.lab .primary {
+	background: #7aebc1;
+	color: #07231d;
+}
+.lab .primary:hover {
+	background: #95f3d1;
+}
+.lab .controls,
+.cards {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	align-items: end;
+	margin: 24px 0;
+}
+.lab select,
+.lab input:not([type="radio"]) {
+	border: 1px solid var(--line);
+	background: var(--surface);
+	border-radius: 12px;
+	padding: 0 14px;
+	height: 50px;
+	width: 100%;
+	min-width: 0;
+	font-size: 1rem;
+	margin-top: 8px;
+}
+.lab details {
+	padding: 16px 0;
+	border-bottom: 1px solid var(--line);
+	font-size: 0.9rem;
+}
+.lab summary {
+	cursor: pointer;
+}
+.lab .period {
+	margin-top: 28px;
+	font-weight: 600;
+}
+.cards {
+	align-items: stretch;
+	margin: 12px 0;
+}
+.experiment {
+	border: 1px solid var(--line);
+	border-radius: 22px;
+	background: var(--surface);
+	padding: clamp(16px, 2vw, 26px);
+	min-width: 0;
+}
+.experiment h2 {
+	font-weight: 600;
+	font-size: 1.18rem;
+	letter-spacing: -0.03em;
+}
+.result {
+	font-size: 2.55rem;
+	font-weight: 600;
+	letter-spacing: -0.045em;
+	margin-top: 10px;
+}
+.result small {
+	font-size: 1rem;
+	letter-spacing: 0;
+}
+.trend,
+.noCurve {
+	height: 70px;
+	display: grid;
+	place-content: center;
+	color: var(--accent);
+	width: 100%;
+	margin: 14px 0;
+}
+.noCurve {
+	color: var(--muted);
+	font-size: 0.85rem;
+	border-block: 1px dashed var(--line);
+}
+.experiment label {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	cursor: pointer;
+	min-height: 44px;
+}
+.experiment label b {
+	margin-left: auto;
+}
+.experiment input[type="radio"] {
+	width: 16px;
+	height: 16px;
+	accent-color: var(--accent);
+}
+.lab table {
+	width: 100%;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.lab td,
+.lab th {
+	padding: 9px 0;
+	border-bottom: 1px solid var(--line);
+}
+.lab td:first-child,
+.lab th:first-child {
+	text-align: left;
+}
+@media (max-width: 870px) {
+	.cards {
+		grid-template-columns: 1fr;
+	}
+	.lab .controls {
+		grid-template-columns: 1fr 1fr;
+	}
+	.lab .primary {
+		grid-column: 1 / -1;
+	}
+}
+@media (max-width: 430px) {
+	.lab .controls {
+		grid-template-columns: 1fr;
+	}
+	.lab header {
+		font-size: 0.79rem;
+	}
+}
+@media (prefers-color-scheme: light) {
+	.lab {
+		color-scheme: light;
+		--muted: #44605a;
+		--accent: #08664d;
+		--page: #f4faf7;
+		--surface: white;
+		--line: #c1d9d2;
+		color: #0f2924;
+	}
+}
+
+.lab .controls input.warmup {
+	width: 22px;
+	height: 22px;
+	margin-inline-start: 8px;
+	vertical-align: middle;
+}
+
+.lab .region-select,
+.muscle-map {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+	margin-block: 12px;
+}
+.lab .region-select input.warmup {
+	width: 18px;
+	height: 18px;
+	vertical-align: middle;
+}
+.muscle-map dl > div,
+.training-import {
+	border-bottom: 1px solid var(--line);
+	padding-block: 10px;
+}
+.muscle-map dd {
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+@media (max-width: 490px) {
+	.muscle-map {
+		grid-template-columns: 1fr;
+	}
+}
+
+.nutrition-totals {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+	gap: 10px;
+	margin-block: 12px;
+}
+.lab .nutrition-totals > div,
+.nutrition-card {
+	padding: 14px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+}
+.nutrition-totals dt,
+.nutrition-totals small {
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+.nutrition-totals dd {
+	font-weight: 650;
+	margin: 4px 0;
+}
+.nutrition-card {
+	margin-block: 12px;
+}
+
+.lab textarea {
+	width: 100%;
+	padding: 10px 14px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--surface);
+}
+.diary-text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.insights-table {
+	overflow-x: auto;
+}
+.lab .insights-table th,
+.lab .insights-table td {
+	padding-inline: 0.55rem;
+	text-align: left;
+}

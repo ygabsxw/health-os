@@ -1,0 +1,435 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { localDay, shift } from "@/engines/contracts";
+import type { Overview } from "@/engines/overview";
+import type { Entry } from "@/validation/checkin";
+import { Checkin, Ratings } from "./Checkin";
+import { Diary, History, Night, Sources, Summary, Week } from "./Details";
+import { example } from "./example";
+import { clock, date, format, Icon, type Indicator } from "./ui";
+
+const views = {
+	today: "Hoje",
+	sleep: "Sono",
+	check: "Check-in",
+	calendar: "Histórico",
+	sync: "Fontes",
+};
+type Page = keyof typeof views;
+export function Dashboard({ timezone }: { timezone: string }) {
+	const [page, setPage] = useState<Page>("today");
+	const [data, setData] = useState<Overview | null>(null);
+	const [detail, setDetail] = useState(false);
+	const [sample, setSample] = useState(false);
+	const [busy, setBusy] = useState(true);
+	const [warning, setWarning] = useState("");
+	const [notice, setNotice] = useState("");
+	const [focus, setFocus] = useState<Indicator>("recovery");
+	const [light, setLight] = useState(false);
+	const [memory, setMemory] = useState<Entry | null>(null);
+	const [simulation, setSimulation] = useState<Entry | null>(null);
+	const active = useRef<AbortController | null>(null);
+	const refresh = useCallback(async (end?: string) => {
+		active.current?.abort();
+		const controller = new AbortController();
+		active.current = controller;
+		setBusy(true);
+		setWarning("");
+		try {
+			const response = await fetch(
+				end ? `/api/dashboard?end=${end}` : "/api/dashboard",
+				{ cache: "no-store", signal: controller.signal },
+			);
+			if (response.status === 401) {
+				window.location.replace("/");
+				return;
+			}
+			if (!response.ok) throw Error();
+			const next: Overview = await response.json();
+			if (!controller.signal.aborted) setData(next);
+		} catch {
+			if (!controller.signal.aborted) {
+				setData(null);
+				setWarning(
+					"Não foi possível carregar seus dados. Verifique a conexão ou a configuração do banco.",
+				);
+			}
+		} finally {
+			if (!controller.signal.aborted) setBusy(false);
+		}
+	}, []);
+	useEffect(() => {
+		void refresh();
+		setLight(window.matchMedia("(prefers-color-scheme: light)").matches);
+		return () => active.current?.abort();
+	}, [refresh]);
+	const today = data?.today ?? localDay(new Date(), timezone);
+	const last = data?.days.at(-1);
+	const dateKey = last?.day ?? today;
+	const pending = sample ? simulation : memory;
+	const rows =
+		data?.days.map((d) =>
+			pending?.day === d.day ? { ...d, checkin: pending } : d,
+		) ?? [];
+	const row = rows.at(-1);
+	const current = rows.find((d) => d.day === today)?.checkin ?? null;
+	useEffect(() => {
+		const tick = () => {
+			if (
+				document.visibilityState === "visible" &&
+				localDay(new Date(), timezone) !== today
+			)
+				window.location.reload();
+		};
+		const timer = setInterval(tick, 60000);
+		document.addEventListener("visibilitychange", tick);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener("visibilitychange", tick);
+		};
+	}, [today, timezone]);
+	function load(end?: string) {
+		if (sample) setData(example(today, end ?? today, simulation));
+		else void refresh(end);
+	}
+	function navigate(next: Page, day?: string, inspect = false) {
+		if (busy) return;
+		setPage(next);
+		setDetail(inspect);
+		setNotice("");
+		const target = day ?? today;
+		if (!data || dateKey !== target) load(target);
+		window.scrollTo(0, 0);
+	}
+	function toggleDemo() {
+		active.current?.abort();
+		setBusy(false);
+		setSimulation(null);
+		setData(null);
+		setSample(!sample);
+		setNotice("");
+		setWarning("");
+		setPage("today");
+		setDetail(false);
+		if (sample) void refresh();
+		else setData(example(today, today, null));
+	}
+	function view(k: Indicator) {
+		if (k === "sleep") navigate("sleep", dateKey);
+		else {
+			setFocus(k);
+			document.querySelector("#week")?.scrollIntoView({ block: "nearest" });
+		}
+	}
+	function done(entry: Entry) {
+		if (sample) {
+			setSimulation(entry);
+			setData(example(today, today, entry));
+		} else if (data?.persistence === "enabled") {
+			setMemory(null);
+			void refresh();
+		} else setMemory(entry);
+		setPage("today");
+		setNotice(
+			sample
+				? "Check-in simulado."
+				: data?.persistence === "enabled"
+					? "Check-in salvo."
+					: "Check-in aplicado só nesta aba. Recarregar ou sair descarta as respostas.",
+		);
+		window.scrollTo(0, 0);
+	}
+	const outdated = data?.sources.some(
+		(s) =>
+			s.state === "failed" ||
+			Date.parse(data.at) - Date.parse(s.updated) > 36 * 3600000,
+	);
+	const historical = page === "sleep" || page === "calendar";
+	return (
+		<main className={`dashboard ${light ? "daylight" : ""}`}>
+			<aside className="rail">
+				<div className="brand">
+					<Icon name="pulse" size={30} />
+					Health OS
+				</div>
+				<nav aria-label="Principal">
+					{(Object.keys(views) as Page[]).map((key) => (
+						<button
+							type="button"
+							key={key}
+							aria-current={page === key ? "page" : undefined}
+							disabled={busy}
+							onClick={() => navigate(key)}
+						>
+							<Icon name={key} />
+							{views[key]}
+						</button>
+					))}
+				</nav>
+				<div className="railEnd">
+					<a href="/nutricao">Nutrição</a>
+					<a href="/insights">Diário e insights</a>
+					<a href="/treinos">
+						<Icon name="bolt" />
+						Treinos
+					</a>
+					<a href="/lab">
+						<Icon name="lab" />
+						Algorithm Lab
+					</a>
+					<form method="post" action="/api/auth/logout">
+						<button type="submit">
+							<Icon name="logout" />
+							Sair
+						</button>
+					</form>
+				</div>
+			</aside>
+			<section className="desk">
+				<header className="top">
+					<div className="brand">
+						<Icon name="pulse" size={27} />
+						Health OS
+					</div>
+					<button
+						type="button"
+						className="syncLink"
+						onClick={() => navigate("sync")}
+					>
+						<span
+							className={
+								sample || outdated || !data?.sources.length ? "idle" : "fresh"
+							}
+						/>
+						{sample
+							? "Dados sintéticos"
+							: outdated
+								? "Verificar fontes"
+								: !data?.sources.length
+									? "Sem sincronizações"
+									: `Painel atualizado às ${clock(data.at, timezone)}`}
+					</button>
+					<div className="tools">
+						<button className="demoButton" type="button" onClick={toggleDemo}>
+							<Icon name={sample ? "close" : "play"} size={15} />
+							{sample ? "Sair da demo" : "Demonstração"}
+						</button>
+						<button
+							type="button"
+							aria-label={light ? "Tema escuro" : "Tema claro"}
+							onClick={() => setLight(!light)}
+						>
+							<Icon name={light ? "sleep" : "sun"} />
+						</button>
+					</div>
+				</header>
+				{sample && (
+					<div className="sample" role="status">
+						Demonstração · Dados sintéticos e alterações temporárias
+					</div>
+				)}
+				<div className="heading">
+					<div>
+						<h1>
+							{page === "calendar" && detail ? "Resumo do dia" : views[page]}
+						</h1>
+						<p>
+							{date(historical ? dateKey : today, {
+								weekday: "short",
+								day: "numeric",
+								month: "long",
+								year: "numeric",
+							})}
+						</p>
+					</div>
+					{historical ? (
+						<div className="dates">
+							<button
+								type="button"
+								aria-label="Dia anterior"
+								disabled={busy || dateKey <= "1900-02-01"}
+								onClick={() => navigate(page, shift(dateKey, -1), detail)}
+							>
+								<Icon name="left" />
+							</button>
+							<input
+								aria-label="Data de referência"
+								type="date"
+								min="1900-02-01"
+								value={dateKey}
+								max={today}
+								disabled={busy}
+								onChange={(e) => {
+									if (e.target.value && e.target.validity.valid)
+										navigate(page, e.target.value, detail);
+								}}
+							/>
+							<button
+								type="button"
+								aria-label="Próximo dia"
+								disabled={busy || dateKey >= today}
+								onClick={() => navigate(page, shift(dateKey, 1), detail)}
+							>
+								<Icon name="right" />
+							</button>
+						</div>
+					) : page === "today" ? (
+						<button
+							type="button"
+							className="cta"
+							onClick={() => navigate("check")}
+						>
+							<Icon name="check" />
+							{current ? "Editar check-in" : "Fazer check-in"}
+						</button>
+					) : null}
+				</div>
+				{notice && (
+					<p className="sample" role="status">
+						{notice}
+					</p>
+				)}
+				{warning ? (
+					<div className="tile" role="alert">
+						<p>{warning}</p>
+						<button type="button" className="textBtn" onClick={() => load()}>
+							Tentar novamente <Icon name="sync" />
+						</button>
+					</div>
+				) : busy ? (
+					<p className="tile" role="status">
+						Carregando painel…
+					</p>
+				) : (
+					row &&
+					data && (
+						<>
+							{page === "today" && (
+								<>
+									<Summary row={row} models={data.models} select={view} />
+									<div className="pair">
+										<Week
+											days={rows}
+											focus={focus}
+											choose={setFocus}
+											open={(day) => navigate("calendar", day, true)}
+										/>
+										<section className="tile feeling">
+											<div className="bar">
+												<h2>Check-in diário</h2>
+												<Icon name="check" />
+											</div>
+											{current ? (
+												<Ratings entry={current} />
+											) : (
+												<>
+													<h3>Como você está hoje?</h3>
+													<p>
+														Registre sua energia, fadiga, estresse e dor
+														muscular.
+													</p>
+												</>
+											)}
+											<button
+												type="button"
+												className="textBtn"
+												onClick={() => navigate("check")}
+											>
+												{current ? "Revisar respostas" : "Começar"}{" "}
+												<Icon name="arrow" size={17} />
+											</button>
+										</section>
+									</div>
+									{data.battery &&
+										(data.battery.charged !== null ||
+											data.battery.drained !== null) && (
+											<section className="tile battery">
+												<h2>Body Battery · Garmin</h2>
+												<p>
+													Carga {format(data.battery.charged, " pts")} · Consumo{" "}
+													{format(data.battery.drained, " pts")}
+												</p>
+											</section>
+										)}
+									<button
+										className="tile sourceLink"
+										type="button"
+										onClick={() => navigate("sync")}
+									>
+										<Icon name="sync" />
+										<span>Garmin e Apple Saúde</span>
+										<small>
+											{sample
+												? "Dados sintéticos"
+												: outdated
+													? "Verificar sincronização"
+													: data.sources.length
+														? "Ver atualizações"
+														: "Sem sincronizações"}
+										</small>
+										<Icon name="right" size={16} />
+									</button>
+								</>
+							)}
+							{page === "sleep" && <Night row={row} zone={data.zone} />}
+							{page === "calendar" &&
+								(detail ? (
+									<>
+										<button
+											className="textBtn back"
+											type="button"
+											onClick={() => navigate("calendar", dateKey)}
+										>
+											<Icon name="left" /> Voltar ao histórico
+										</button>
+										<Diary row={row} models={data.models} select={view} />
+										<Week
+											days={rows}
+											focus={focus}
+											choose={setFocus}
+											open={(day) => navigate("calendar", day, true)}
+										/>
+									</>
+								) : (
+									<History
+										days={rows}
+										open={(day) => navigate("calendar", day, true)}
+									/>
+								))}
+							{page === "check" && (
+								<Checkin
+									current={current}
+									today={today}
+									persistence={data.persistence}
+									done={done}
+								/>
+							)}
+							{page === "sync" && <Sources data={data} reload={() => load()} />}
+							<p className="footnote">
+								Indicadores experimentais · Traço indica dado indisponível.
+							</p>
+						</>
+					)
+				)}
+				<div className="mobileEnd">
+					<a href="/nutricao">Nutrição</a>
+					<a href="/insights">Diário e insights</a>
+					<a href="/treinos">
+						<Icon name="bolt" />
+						Treinos
+					</a>
+					<a href="/lab">
+						<Icon name="lab" />
+						Algorithm Lab
+					</a>
+					<form method="post" action="/api/auth/logout">
+						<button type="submit">
+							<Icon name="logout" />
+							Sair
+						</button>
+					</form>
+				</div>
+			</section>
+		</main>
+	);
+}
