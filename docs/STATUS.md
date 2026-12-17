@@ -5,7 +5,8 @@ Atualizado em 17/12/2026 · **Fase 7 implementada e validada localmente com dado
 ## Preparação para hospedagem e ingestão
 
 - Worker publicado e login HTTPS validado pelo titular. As variáveis públicas de produção ficaram no arquivo de configuração do Worker e as credenciais ficam nos segredos do Cloudflare. [Guia de hospedagem e ingestão](CLOUDFLARE.md).
-- Garmin devolveu 503 na etapa de conexão com o Neon, antes da consulta à Personal API. A conexão no Mac e a presença da tabela de sincronização foram verificadas. O ajuste local usa conexões por requisição no Worker e mantém TLS com o adaptador do Cloudflare. Faltam publicar o ajuste e repetir a sincronização e a leitura do painel em produção.
+- Garmin devolveu 503 na etapa de conexão com o Neon, antes da consulta à Personal API. A conexão no Mac e a presença da tabela de sincronização foram verificadas. O ajuste local usa conexões por requisição no Worker e mantém TLS com o adaptador do Cloudflare.
+- Após o ajuste do Neon, `/api/sync/garmin` em produção passou a gravar `sync_jobs` (`failed`/`upstream`) e retornar HTTP 502 porque `src/integrations/garmin.ts` usava `fetch(..., { redirect: "error" })`, opção rejeitada pelo runtime do Cloudflare Workers (`workerd` sem a flag `fetch_redirect_error`). Corrigido para `redirect: "manual"` com bloqueio explícito de respostas 3xx (`unexpected_redirect`), remoção de espaços/quebras de linha acidentais ao ler `GARMIN_API_KEY`, logs redigidos para `invalid_response` e novos testes locais. Faltam publicar o Worker atualizado e repetir a sincronização Garmin e a leitura do painel em produção.
 - A importação de atividades do Apple Saúde foi confirmada pelo titular. O histórico completo de métricas ainda depende de um importador. A confirmação do primeiro envio do Atalho pelo iPhone e a automação seguem pendentes.
 
 ## Fase 7

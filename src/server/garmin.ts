@@ -25,7 +25,7 @@ function retryTime(header?: string | null) {
 }
 export async function syncGarmin(q: Query, job: Job, input: GarminRequest) {
 	const { day, endpoint } = input;
-	const key = process.env.GARMIN_API_KEY;
+	const key = process.env.GARMIN_API_KEY?.trim();
 	if (process.env.ENABLE_GARMIN !== "true" || !key) throw new HttpError(503);
 	const today = new Intl.DateTimeFormat("sv-SE", {
 		timeZone: process.env.APP_TIMEZONE || "America/Sao_Paulo",
@@ -69,13 +69,21 @@ export async function syncGarmin(q: Query, job: Job, input: GarminRequest) {
 		});
 		return fail(status === 429 ? "rate_limit" : "upstream", retryHeader);
 	}
+	const invalid = (reason: "shape" | "missing_fields" | "sleep_schema") => {
+		console.error("garmin_invalid_response", {
+			requestId: job.id,
+			endpoint,
+			reason,
+		});
+		return fail("invalid_response");
+	};
 	if (
 		!data ||
 		typeof data !== "object" ||
 		(Array.isArray(data) &&
 			data.some((v) => !v || typeof v !== "object" || Array.isArray(v)))
 	)
-		return fail("invalid_response");
+		return invalid("shape");
 	const fields = result.fields
 		.split(" ")
 		.map((path) => path.split(".")[0] as string);
@@ -85,9 +93,9 @@ export async function syncGarmin(q: Query, job: Job, input: GarminRequest) {
 			(value) => !fields.some((field) => Object.hasOwn(value, field)),
 		)
 	)
-		return fail("invalid_response");
+		return invalid("missing_fields");
 	const summary = endpoint === "sleep" ? sleep.safeParse(data) : null;
-	if (summary && !summary.success) return fail("invalid_response");
+	if (summary && !summary.success) return invalid("sleep_schema");
 	const id = await raw(q, job, "garmin", endpoint, day, data);
 	if (id && summary?.success) {
 		for (const [metric, value] of Object.entries(summary.data)) {

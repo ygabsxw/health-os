@@ -69,13 +69,21 @@ async function request(path: string, authorization: string) {
 				Accept: "*/*",
 			},
 			cache: "no-store",
-			redirect: "error",
+			// Workers rejects redirect:"error" without fetch_redirect_error; manual stops credential forwarding.
+			redirect: "manual",
 			signal: AbortSignal.timeout(15000),
 		});
-	} catch {
-		throw new GarminDiagnostic(stage, "network_or_timeout");
+	} catch (error: unknown) {
+		const isTimeout =
+			error instanceof Error &&
+			(error.name === "TimeoutError" || error.name === "AbortError");
+		throw new GarminDiagnostic(stage, isTimeout ? "timeout" : "network_error");
 	}
 	const status = response.status;
+	if ((status >= 300 && status < 400) || response.type === "opaqueredirect") {
+		await response.body?.cancel();
+		throw new GarminDiagnostic(stage, "unexpected_redirect", status);
+	}
 	if (!response.ok || status === 204) {
 		await response.body?.cancel();
 		return {

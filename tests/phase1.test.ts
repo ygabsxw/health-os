@@ -256,6 +256,57 @@ test("synthetic Garmin sleep, replay, missing values and upstream cooldown", asy
 	expect((await sendJob(randomUUID())).status).toBe(429);
 	expect(fetchMock).toHaveBeenCalledTimes(3);
 });
+test("Garmin sync trims API key whitespace and returns 502 on upstream redirects", async () => {
+	await admin(owner, (q) =>
+		q("UPDATE health.sync_jobs SET retry_at=NULL WHERE provider='garmin'"),
+	);
+	const day = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+	vi.stubEnv("ENABLE_GARMIN", "true");
+	vi.stubEnv("GARMIN_API_KEY", " synthetic-trimmed \n");
+	const fetchMock = vi
+		.spyOn(globalThis, "fetch")
+		.mockResolvedValueOnce(new Response("test.token.synthetic"))
+		.mockResolvedValueOnce(
+			Response.json({
+				sleepTimeSeconds: 200,
+			}),
+		)
+		.mockResolvedValueOnce(
+			new Response(null, {
+				status: 302,
+				headers: { location: "https://evil.example" },
+			}),
+		);
+	const ok = await send(
+		{ batchId: randomUUID(), day, endpoint: "sleep" },
+		garmin,
+		"garmin",
+	);
+	expect(ok.status).toBe(200);
+	expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({
+		Authorization: "ApiKey synthetic-trimmed",
+	});
+	expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe("manual");
+	const redirectRes = await send(
+		{ batchId: randomUUID(), day, endpoint: "sleep" },
+		garmin,
+		"garmin",
+	);
+	expect(redirectRes.status).toBe(502);
+	expect(await redirectRes.json()).toMatchObject({
+		accepted: 0,
+		duplicates: 0,
+		rejected: 1,
+	});
+	expect(fetchMock).toHaveBeenCalledTimes(3);
+	expect(
+		await db(owner, (q) =>
+			q(
+				"SELECT state,error_code FROM health.sync_jobs WHERE provider='garmin' ORDER BY created_at DESC LIMIT 1",
+			),
+		),
+	).toEqual([{ state: "failed", error_code: "upstream" }]);
+});
 test("encrypted restore into a separate empty database preserves checksums and excludes tokens", async () => {
 	const key = randomBytes(32);
 	const bytes = await admin(owner, (q) => backup(q, owner, key));

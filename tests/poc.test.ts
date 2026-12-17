@@ -11,7 +11,12 @@ import { expect, test, vi } from "vitest";
 import { receiver, validate } from "../scripts/poc/apple.ts";
 import { benchmark } from "../scripts/poc/db.ts";
 import { decodeFitFile, inspect, xml } from "../scripts/poc/files.ts";
-import { presence, probe, routes } from "../scripts/poc/garmin.ts";
+import {
+	GarminDiagnostic,
+	presence,
+	probe,
+	routes,
+} from "../scripts/poc/garmin.ts";
 import scheduler, { budget } from "../scripts/poc/schedule.ts";
 
 const fixture = "tests/fixtures/shortcut.synthetic.json";
@@ -43,10 +48,32 @@ test("Garmin probe handles a synthetic plain-text token without exposing it", as
 			fields: { "hrvSummary.lastNightAvg": "number" },
 		});
 		expect(JSON.stringify(result)).not.toContain(fakeToken);
+		expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe("manual");
+		expect(fetchMock.mock.calls[1]?.[1]?.redirect).toBe("manual");
 		expect(fetchMock.mock.calls[1]?.[1]?.headers).toMatchObject({
 			Authorization: `Bearer ${fakeToken}`,
 			Accept: "*/*",
 		});
+	} finally {
+		fetchMock.mockRestore();
+	}
+});
+test("Garmin probe rejects HTTP redirects without following them", async () => {
+	const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+		new Response(null, {
+			status: 302,
+			headers: { location: "https://evil.example" },
+		}),
+	);
+	try {
+		await expect(probe("2000-01-01", "hrv", "synthetic-key")).rejects.toSatisfy(
+			(error: unknown) =>
+				error instanceof GarminDiagnostic &&
+				error.stage === "token" &&
+				error.reason === "unexpected_redirect" &&
+				error.status === 302,
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	} finally {
 		fetchMock.mockRestore();
 	}
