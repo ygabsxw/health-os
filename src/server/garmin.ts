@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Query } from "../db/connection.ts";
 import { finish, type Job, raw } from "../db/records.ts";
-import { download } from "../integrations/garmin.ts";
+import { download, GarminDiagnostic } from "../integrations/garmin.ts";
 import type { GarminRequest } from "../validation/batches.ts";
 import { HttpError } from "./security.ts";
 
@@ -49,11 +49,26 @@ export async function syncGarmin(q: Query, job: Job, input: GarminRequest) {
 		};
 	};
 	// One bounded request per invocation. Persist cooldown before returning a redacted error.
-	const result = await download(day, endpoint, key).catch(() => null);
+	const result = await download(day, endpoint, key).catch((error: unknown) => {
+		console.error("garmin_upstream_failed", {
+			requestId: job.id,
+			stage: error instanceof GarminDiagnostic ? error.stage : "unknown",
+			reason: error instanceof GarminDiagnostic ? error.reason : "unknown",
+			upstreamStatus:
+				error instanceof GarminDiagnostic ? error.status : undefined,
+		});
+		return null;
+	});
 	if (!result) return fail("upstream");
 	const { data, status, retryHeader } = result.response;
-	if (data === undefined)
+	if (data === undefined) {
+		console.error("garmin_upstream_failed", {
+			requestId: job.id,
+			stage: result.exchanged ? "endpoint" : "token",
+			upstreamStatus: status,
+		});
 		return fail(status === 429 ? "rate_limit" : "upstream", retryHeader);
+	}
 	if (
 		!data ||
 		typeof data !== "object" ||
