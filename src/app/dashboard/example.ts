@@ -21,6 +21,8 @@ export function example(
 		today,
 		models: initial,
 		persistence: "demo",
+		garminEnabled: false,
+		autoSync: false,
 		zone: "America/Sao_Paulo",
 		sources: [],
 		battery: null,

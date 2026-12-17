@@ -18,6 +18,7 @@ import {
 	routes,
 } from "../scripts/poc/garmin.ts";
 import scheduler, { budget } from "../scripts/poc/schedule.ts";
+import { fetchEndpoint } from "../src/integrations/garmin.ts";
 
 const fixture = "tests/fixtures/shortcut.synthetic.json";
 const health = `<!DOCTYPE HealthData [<!ELEMENT HealthData ANY>]>
@@ -74,6 +75,23 @@ test("Garmin probe rejects HTTP redirects without following them", async () => {
 				error.status === 302,
 		);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
+	} finally {
+		fetchMock.mockRestore();
+	}
+});
+test("Garmin client handles HTTP 204 as an empty non-error response", async () => {
+	const fetchMock = vi
+		.spyOn(globalThis, "fetch")
+		.mockResolvedValueOnce(new Response(null, { status: 204 }));
+	try {
+		const res = await fetchEndpoint("2026-12-16", "sleep", "fake.jwt.token");
+		expect(res.response).toEqual({
+			status: 204,
+			empty: true,
+			retryAfter: false,
+			retryHeader: null,
+			data: undefined,
+		});
 	} finally {
 		fetchMock.mockRestore();
 	}

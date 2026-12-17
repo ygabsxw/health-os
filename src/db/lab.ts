@@ -105,6 +105,29 @@ SELECT c.day::text, least(c.boundary-interval '1 microsecond',$4::timestamptz)::
  'at',to_char(v.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ORDER BY v.id,v.metric) FILTER(WHERE v.id IS NOT NULL) AS readings
 FROM cuts c LEFT JOIN visible v ON v.target=c.day GROUP BY c.day,c.boundary ORDER BY c.day`;
 
+const retroactiveWindows = `WITH cuts AS (
+ SELECT d::date AS day, ((d+interval '1 day') AT TIME ZONE $3) AS boundary
+ FROM generate_series($1::date::timestamp,$2::date::timestamp,interval '1 day') d
+), readings AS (
+ SELECT raw_id,owner_id,local_day,metric,value,created_at AS at FROM health.daily_metrics
+ WHERE local_day BETWEEN $1::date-30 AND $2::date AND unit='s'
+ UNION ALL
+ SELECT raw_id,owner_id,local_day,metric,value,greatest(created_at,ended_at) FROM health.samples
+ WHERE local_day BETWEEN $1::date-30 AND $2::date AND metric='restingHeartRate' AND unit='count/min' AND quality='reported'
+), visible AS (
+ SELECT c.day AS target,m.local_day,m.metric,m.value,r.source,r.id,
+  least(greatest(m.at,r.created_at),((m.local_day+interval '1 day') AT TIME ZONE $3)-interval '1 second',$4::timestamptz) AS at
+ FROM cuts c JOIN readings m ON m.local_day BETWEEN c.day-30 AND c.day
+ JOIN health.raw_records r ON r.owner_id=m.owner_id AND r.id=m.raw_id
+ WHERE greatest(m.at,r.created_at)<=$4::timestamptz
+ AND NOT EXISTS (SELECT 1 FROM health.raw_records n WHERE n.owner_id=r.owner_id AND n.source=r.source
+ AND n.kind=r.kind AND n.external_id=r.external_id AND n.revision>r.revision AND n.created_at<=$4::timestamptz)
+)
+SELECT c.day::text, least(c.boundary-interval '1 microsecond',$4::timestamptz)::text AS cutoff,
+ jsonb_agg(jsonb_build_object('day',v.local_day,'metric',v.metric,'value',v.value,'id',v.id,'source',v.source,
+ 'at',to_char(v.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ORDER BY v.id,v.metric) FILTER(WHERE v.id IS NOT NULL) AS readings
+FROM cuts c LEFT JOIN visible v ON v.target=c.day GROUP BY c.day,c.boundary ORDER BY c.day`;
+
 export async function compute(
 	q: Query,
 	owner: string,
@@ -114,10 +137,17 @@ export async function compute(
 	timezone: string,
 	settings: Settings,
 	dryRun: boolean,
+	retroactive = false,
 ) {
+	if (!dryRun && retroactive) throw Error("invalid_mode");
 	const config = { timezone, settings, rules };
 	const hash = sha(canonical(config));
-	const days = await q<Window>(windows, [from, to, timezone, asOf]);
+	const days = await q<Window>(retroactive ? retroactiveWindows : windows, [
+		from,
+		to,
+		timezone,
+		asOf,
+	]);
 	const checkins = await journal(q, from, to, asOf, timezone);
 	const results = [];
 	let inserted = 0;

@@ -28,7 +28,10 @@ export function Dashboard({ timezone }: { timezone: string }) {
 	const [light, setLight] = useState(false);
 	const [memory, setMemory] = useState<Entry | null>(null);
 	const [simulation, setSimulation] = useState<Entry | null>(null);
+	const [syncing, setSyncing] = useState(false);
+	const [syncMessage, setSyncMessage] = useState("");
 	const active = useRef<AbortController | null>(null);
+	const focusTouched = useRef(false);
 	const refresh = useCallback(async (end?: string) => {
 		active.current?.abort();
 		const controller = new AbortController();
@@ -46,7 +49,15 @@ export function Dashboard({ timezone }: { timezone: string }) {
 			}
 			if (!response.ok) throw Error();
 			const next: Overview = await response.json();
-			if (!controller.signal.aborted) setData(next);
+			if (!controller.signal.aborted) {
+				setData(next);
+				if (!focusTouched.current) {
+					const recent = next.days.slice(-7);
+					const hasRecovery = recent.some((d) => d.recovery.value !== null);
+					const hasSleep = recent.some((d) => d.sleep.score.value !== null);
+					if (!hasRecovery && hasSleep) setFocus("sleep");
+				}
+			}
 		} catch {
 			if (!controller.signal.aborted) {
 				setData(null);
@@ -117,8 +128,55 @@ export function Dashboard({ timezone }: { timezone: string }) {
 	function view(k: Indicator) {
 		if (k === "sleep") navigate("sleep", dateKey);
 		else {
+			focusTouched.current = true;
 			setFocus(k);
 			document.querySelector("#week")?.scrollIntoView({ block: "nearest" });
+		}
+	}
+	async function syncGarmin(days: 2 | 7) {
+		if (syncing || sample) return;
+		setSyncing(true);
+		setSyncMessage("");
+		try {
+			const response = await fetch("/api/sync/garmin/run", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ days }),
+			});
+			const body = (await response.json().catch(() => ({}))) as {
+				accepted?: number;
+				duplicates?: number;
+				empty?: number;
+				failed?: number;
+			};
+			if (response.status === 401) {
+				window.location.replace("/");
+				return;
+			}
+			if (response.status === 429) {
+				setSyncMessage(
+					"Intervalo de segurança ou limite temporário ativo. Aguarde cerca de 1 minuto antes de tentar novamente.",
+				);
+				return;
+			}
+			if (!response.ok) {
+				setSyncMessage(
+					"Não foi possível sincronizar a Garmin agora. Verifique a configuração no servidor.",
+				);
+				return;
+			}
+			const parts = [
+				`${body.accepted ?? 0} novos`,
+				`${body.duplicates ?? 0} já registrados`,
+			];
+			if (body.empty) parts.push(`${body.empty} sem dados`);
+			if (body.failed) parts.push(`${body.failed} falhas`);
+			setSyncMessage(`Sincronização concluída: ${parts.join(" · ")}.`);
+			await refresh();
+		} catch {
+			setSyncMessage("Erro de conexão ao sincronizar a Garmin.");
+		} finally {
+			setSyncing(false);
 		}
 	}
 	function done(entry: Entry) {
@@ -311,7 +369,10 @@ export function Dashboard({ timezone }: { timezone: string }) {
 										<Week
 											days={rows}
 											focus={focus}
-											choose={setFocus}
+											choose={(next) => {
+												focusTouched.current = true;
+												setFocus(next);
+											}}
 											open={(day) => navigate("calendar", day, true)}
 										/>
 										<section className="tile feeling">
@@ -386,7 +447,10 @@ export function Dashboard({ timezone }: { timezone: string }) {
 										<Week
 											days={rows}
 											focus={focus}
-											choose={setFocus}
+											choose={(next) => {
+												focusTouched.current = true;
+												setFocus(next);
+											}}
 											open={(day) => navigate("calendar", day, true)}
 										/>
 									</>
@@ -404,7 +468,15 @@ export function Dashboard({ timezone }: { timezone: string }) {
 									done={done}
 								/>
 							)}
-							{page === "sync" && <Sources data={data} reload={() => load()} />}
+							{page === "sync" && (
+								<Sources
+									data={data}
+									reload={() => load()}
+									syncGarmin={syncGarmin}
+									syncing={syncing}
+									syncMessage={syncMessage}
+								/>
+							)}
 							<p className="footnote">
 								Indicadores experimentais · Traço indica dado indisponível.
 							</p>

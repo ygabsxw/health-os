@@ -7,6 +7,7 @@ import { defaults, localDay, shift } from "../engines/contracts.ts";
 import { type Overview, summarize } from "../engines/overview.ts";
 import { readBody } from "../validation/batches.ts";
 import { entry } from "../validation/checkin.ts";
+import { isGarminConfigured } from "./garmin.ts";
 import { maySave, zone } from "./lab.ts";
 import { HttpError, limiter, trustedRequest } from "./security.ts";
 
@@ -56,6 +57,7 @@ export async function dashboard(
 				timezone,
 				defaults,
 				true,
+				true,
 			);
 			const days = results.map((r) => {
 				const item = checkins?.find((s) => s.day === r.day);
@@ -87,6 +89,8 @@ export async function dashboard(
 					: !checkins
 						? "migration"
 						: "enabled",
+				garminEnabled: isGarminConfigured(),
+				autoSync: isGarminConfigured() && maySave(),
 			};
 		});
 		return json(data);

@@ -84,10 +84,21 @@ async function request(path: string, authorization: string) {
 		await response.body?.cancel();
 		throw new GarminDiagnostic(stage, "unexpected_redirect", status);
 	}
-	if (!response.ok || status === 204) {
+	if (status === 204) {
+		await response.body?.cancel();
+		return {
+			status: 204,
+			empty: true,
+			retryAfter: false,
+			retryHeader: null,
+			data: undefined,
+		};
+	}
+	if (!response.ok) {
 		await response.body?.cancel();
 		return {
 			status,
+			empty: false,
 			retryAfter: response.headers.has("retry-after"),
 			retryHeader: response.headers.get("retry-after"),
 			data: undefined,
@@ -121,11 +132,12 @@ async function request(path: string, authorization: string) {
 			value.length > 16384
 		)
 			throw new GarminDiagnostic(stage, "invalid_token_format", status);
-		return { status, data: value };
+		return { status, empty: false, data: value };
 	}
 	try {
 		return {
 			status,
+			empty: false,
 			data: JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown,
 		};
 	} catch {
@@ -133,7 +145,7 @@ async function request(path: string, authorization: string) {
 	}
 }
 
-export async function download(day: string, name: string, key: string) {
+function resolveEndpoint(day: string, name: string) {
 	let endpoints: ReturnType<typeof routes>;
 	try {
 		endpoints = routes(day);
@@ -142,23 +154,53 @@ export async function download(day: string, name: string, key: string) {
 	}
 	if (!Object.hasOwn(endpoints, name))
 		throw new GarminDiagnostic("input", "invalid_endpoint");
+	return endpoints[name as keyof typeof endpoints];
+}
+
+export async function exchangeToken(key: string) {
 	if (!/^[!-~]{1,4096}$/.test(key))
 		throw new GarminDiagnostic("input", "invalid_key_format");
-	const [path, fields] = endpoints[name as keyof typeof endpoints];
-	const token = await request(exchange, `ApiKey ${key}`);
-	if (!token.data)
+	const res = await request(exchange, `ApiKey ${key}`);
+	if (res.data !== undefined && typeof res.data !== "string")
+		throw new GarminDiagnostic("token", "invalid_token_format", res.status);
+	return {
+		status: res.status,
+		token: res.data,
+		retryAfter: "retryAfter" in res ? res.retryAfter : false,
+		retryHeader: "retryHeader" in res ? res.retryHeader : null,
+		empty: res.empty,
+	};
+}
+
+export async function fetchEndpoint(day: string, name: string, token: string) {
+	const [path, fields] = resolveEndpoint(day, name);
+	return {
+		fields,
+		response: await request(path, `Bearer ${token}`),
+	};
+}
+
+export async function download(day: string, name: string, key: string) {
+	const [, fields] = resolveEndpoint(day, name);
+	const exchanged = await exchangeToken(key);
+	if (!exchanged.token)
 		return {
-			tokenStatus: token.status,
+			tokenStatus: exchanged.status,
 			fields,
-			response: token,
+			response: {
+				status: exchanged.status,
+				empty: exchanged.empty,
+				retryAfter: exchanged.retryAfter,
+				retryHeader: exchanged.retryHeader,
+				data: undefined,
+			},
 			exchanged: false,
 		};
-	if (typeof token.data !== "string")
-		throw new GarminDiagnostic("token", "invalid_token_format", token.status);
+	const endpoint = await fetchEndpoint(day, name, exchanged.token);
 	return {
-		tokenStatus: token.status,
-		fields,
-		response: await request(path, `Bearer ${token.data}`),
+		tokenStatus: exchanged.status,
+		fields: endpoint.fields,
+		response: endpoint.response,
 		exchanged: true,
 	};
 }

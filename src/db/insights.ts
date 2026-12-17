@@ -94,6 +94,7 @@ export async function reportDays(
 		zone,
 		defaults,
 		true,
+		true,
 	);
 	const entriesByDay = new Map(
 		entries.map((row) => [

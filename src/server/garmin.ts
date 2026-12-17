@@ -1,9 +1,29 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { Query } from "../db/connection.ts";
-import { finish, type Job, raw } from "../db/records.ts";
-import { download, GarminDiagnostic } from "../integrations/garmin.ts";
+import type { Database, Query } from "../db/connection.ts";
+import { canonical, finish, type Job, raw } from "../db/records.ts";
+import { localDay, shift } from "../engines/contracts.ts";
+import {
+	download,
+	exchangeToken,
+	fetchEndpoint,
+	GarminDiagnostic,
+} from "../integrations/garmin.ts";
 import type { GarminRequest } from "../validation/batches.ts";
-import { HttpError } from "./security.ts";
+import { HttpError, sha } from "./security.ts";
+
+export const GARMIN_AUTO_ENDPOINTS = [
+	"sleep",
+	"summary",
+	"battery",
+	"activities",
+] as const;
+
+export function isGarminConfigured() {
+	return (
+		process.env.ENABLE_GARMIN === "true" && !!process.env.GARMIN_API_KEY?.trim()
+	);
+}
 
 const duration = z.int().min(0).max(86400).nullish();
 const sleep = z.object({
@@ -13,6 +33,13 @@ const sleep = z.object({
 	remSleepSeconds: duration,
 	awakeSleepSeconds: duration,
 });
+const restingHr = z.object({
+	restingHeartRate: z.number().gt(0).max(300).nullish(),
+});
+
+type SleepMetrics = z.infer<typeof sleep>;
+type InvalidReason = "shape" | "missing_fields" | "sleep_schema";
+
 function retryTime(header?: string | null) {
 	const min = Date.now() + 60000;
 	const date =
@@ -23,23 +50,111 @@ function retryTime(header?: string | null) {
 		Number.isFinite(date) && date < 8.64e15 ? Math.max(min, date) : min,
 	);
 }
+
+function logUpstreamError(requestId: string, error: unknown) {
+	console.error("garmin_upstream_failed", {
+		requestId,
+		stage: error instanceof GarminDiagnostic ? error.stage : "unknown",
+		reason: error instanceof GarminDiagnostic ? error.reason : "unknown",
+		upstreamStatus:
+			error instanceof GarminDiagnostic ? error.status : undefined,
+	});
+}
+
+async function hasCooldown(q: Query) {
+	const rows = await q(
+		"SELECT 1 FROM health.sync_jobs WHERE provider='garmin' AND retry_at>clock_timestamp() LIMIT 1",
+	);
+	return rows.length > 0;
+}
+
+function validateGarminPayload(
+	endpoint: GarminRequest["endpoint"],
+	fieldsStr: string,
+	data: unknown,
+):
+	| {
+			ok: true;
+			sleepData: SleepMetrics | null;
+			restingHeartRate: number | null;
+	  }
+	| { ok: false; reason: InvalidReason } {
+	if (
+		!data ||
+		typeof data !== "object" ||
+		(Array.isArray(data) &&
+			data.some((v) => !v || typeof v !== "object" || Array.isArray(v)))
+	)
+		return { ok: false, reason: "shape" };
+	const fields = fieldsStr
+		.split(" ")
+		.map((path) => path.split(".")[0] as string);
+	const records = Array.isArray(data) ? data : [data];
+	if (
+		records.some(
+			(value) => !fields.some((field) => Object.hasOwn(value, field)),
+		)
+	)
+		return { ok: false, reason: "missing_fields" };
+	const summary = endpoint === "sleep" ? sleep.safeParse(data) : null;
+	if (summary && !summary.success) return { ok: false, reason: "sleep_schema" };
+	const hrTarget = Array.isArray(data) ? data[0] : data;
+	const hr =
+		endpoint === "summary" || endpoint === "heart"
+			? restingHr.safeParse(hrTarget)
+			: null;
+	return {
+		ok: true,
+		sleepData: summary?.success ? summary.data : null,
+		restingHeartRate:
+			hr?.success && hr.data.restingHeartRate != null
+				? hr.data.restingHeartRate
+				: null,
+	};
+}
+
+async function storeGarminRecord(
+	q: Query,
+	job: Job,
+	endpoint: GarminRequest["endpoint"],
+	day: string,
+	today: string,
+	nowIso: string,
+	data: unknown,
+	sleepData: SleepMetrics | null,
+	restingHeartRate: number | null,
+) {
+	const id = await raw(q, job, "garmin", endpoint, day, data);
+	if (!id) return false;
+	if (sleepData) {
+		for (const [metric, value] of Object.entries(sleepData)) {
+			if (value != null)
+				await q(
+					"INSERT INTO health.daily_metrics(owner_id,raw_id,local_day,metric,value,unit) VALUES($1,$2,$3,$4,$5,'s')",
+					[job.owner, id, day, metric, value],
+				);
+		}
+	}
+	if (restingHeartRate != null) {
+		const sampleAt = day === today ? nowIso : `${day}T12:00:00.000Z`;
+		await q(
+			`INSERT INTO health.samples(owner_id,raw_id,metric,observed_at,ended_at,local_day,unit,value,quality)
+ VALUES($1,$2,'restingHeartRate',$3,$3,$4,'count/min',$5,'reported')`,
+			[job.owner, id, sampleAt, day, restingHeartRate],
+		);
+	}
+	return true;
+}
+
 export async function syncGarmin(q: Query, job: Job, input: GarminRequest) {
 	const { day, endpoint } = input;
 	const key = process.env.GARMIN_API_KEY?.trim();
 	if (process.env.ENABLE_GARMIN !== "true" || !key) throw new HttpError(503);
-	const today = new Intl.DateTimeFormat("sv-SE", {
-		timeZone: process.env.APP_TIMEZONE || "America/Sao_Paulo",
-	}).format(new Date());
+	const now = new Date();
+	const today = localDay(now, process.env.APP_TIMEZONE || "America/Sao_Paulo");
 	if (day > today || Date.parse(today) - Date.parse(day) > 30 * 86400000)
 		throw new HttpError(400);
-	if (
-		(
-			await q(
-				"SELECT 1 FROM health.sync_jobs WHERE provider='garmin' AND retry_at>clock_timestamp() LIMIT 1",
-			)
-		).length
-	)
-		throw new HttpError(429);
+	if (await hasCooldown(q)) throw new HttpError(429);
 	const fail = async (code: string, header?: string | null) => {
 		await finish(q, job, 0, 0, undefined, code, retryTime(header));
 		return {
@@ -50,17 +165,15 @@ export async function syncGarmin(q: Query, job: Job, input: GarminRequest) {
 	};
 	// One bounded request per invocation. Persist cooldown before returning a redacted error.
 	const result = await download(day, endpoint, key).catch((error: unknown) => {
-		console.error("garmin_upstream_failed", {
-			requestId: job.id,
-			stage: error instanceof GarminDiagnostic ? error.stage : "unknown",
-			reason: error instanceof GarminDiagnostic ? error.reason : "unknown",
-			upstreamStatus:
-				error instanceof GarminDiagnostic ? error.status : undefined,
-		});
+		logUpstreamError(job.id, error);
 		return null;
 	});
 	if (!result) return fail("upstream");
-	const { data, status, retryHeader } = result.response;
+	const { data, status, empty, retryHeader } = result.response;
+	if (empty) {
+		await finish(q, job, 0, 0, day);
+		return { status: 200, accepted: 0, duplicates: 0 };
+	}
 	if (data === undefined) {
 		console.error("garmin_upstream_failed", {
 			requestId: job.id,
@@ -69,45 +182,254 @@ export async function syncGarmin(q: Query, job: Job, input: GarminRequest) {
 		});
 		return fail(status === 429 ? "rate_limit" : "upstream", retryHeader);
 	}
-	const invalid = (reason: "shape" | "missing_fields" | "sleep_schema") => {
+	const validated = validateGarminPayload(endpoint, result.fields, data);
+	if (!validated.ok) {
 		console.error("garmin_invalid_response", {
 			requestId: job.id,
 			endpoint,
-			reason,
+			reason: validated.reason,
 		});
 		return fail("invalid_response");
-	};
-	if (
-		!data ||
-		typeof data !== "object" ||
-		(Array.isArray(data) &&
-			data.some((v) => !v || typeof v !== "object" || Array.isArray(v)))
-	)
-		return invalid("shape");
-	const fields = result.fields
-		.split(" ")
-		.map((path) => path.split(".")[0] as string);
-	const records = Array.isArray(data) ? data : [data];
-	if (
-		records.some(
-			(value) => !fields.some((field) => Object.hasOwn(value, field)),
-		)
-	)
-		return invalid("missing_fields");
-	const summary = endpoint === "sleep" ? sleep.safeParse(data) : null;
-	if (summary && !summary.success) return invalid("sleep_schema");
-	const id = await raw(q, job, "garmin", endpoint, day, data);
-	if (id && summary?.success) {
-		for (const [metric, value] of Object.entries(summary.data)) {
-			if (value != null)
-				await q(
-					"INSERT INTO health.daily_metrics(owner_id,raw_id,local_day,metric,value,unit) VALUES($1,$2,$3,$4,$5,'s')",
-					[job.owner, id, day, metric, value],
-				);
-		}
 	}
-	const accepted = id ? 1 : 0,
+	const stored = await storeGarminRecord(
+		q,
+		job,
+		endpoint,
+		day,
+		today,
+		now.toISOString(),
+		data,
+		validated.sleepData,
+		validated.restingHeartRate,
+	);
+	const accepted = stored ? 1 : 0,
 		duplicates = 1 - accepted;
 	await finish(q, job, accepted, duplicates, day);
 	return { status: 200, accepted, duplicates };
+}
+
+type CollectedItem = {
+	day: string;
+	endpoint: GarminRequest["endpoint"];
+	data: unknown;
+	sleepData: SleepMetrics | null;
+	restingHeartRate: number | null;
+};
+
+export async function syncGarminBatch(
+	db: Database,
+	owner: string,
+	options: {
+		days?: number;
+		endpoints?: readonly GarminRequest["endpoint"][];
+		trigger: "manual" | "cron";
+		now?: Date;
+	},
+) {
+	const key = process.env.GARMIN_API_KEY?.trim();
+	if (process.env.ENABLE_GARMIN !== "true" || !key) throw new HttpError(503);
+	if (
+		process.env.ENABLE_NEON_DB === "true" &&
+		process.env.ALLOW_REMOTE_HEALTH !== "true"
+	)
+		throw new HttpError(403);
+	const days = Math.min(7, Math.max(1, Math.trunc(options.days ?? 2)));
+	const endpoints = options.endpoints?.length
+		? options.endpoints
+		: GARMIN_AUTO_ENDPOINTS;
+	const now = options.now ?? new Date();
+	const nowIso = now.toISOString();
+	const today = localDay(now, process.env.APP_TIMEZONE || "America/Sao_Paulo");
+	const dayList = Array.from({ length: days }, (_, i) => shift(today, -i));
+	const requestId = randomUUID();
+	const batchId = `auto-${options.trigger}-${now.getTime()}-${requestId.slice(0, 8)}`;
+	const digest = sha(
+		canonical({ trigger: options.trigger, days: dayList, endpoints }),
+	);
+	const job: Job = { id: requestId, scope: "garmin", owner, batchId, digest };
+
+	if (await db(owner, hasCooldown)) throw new HttpError(429);
+
+	let token: string | undefined;
+	let tokenStatus: number | undefined;
+	let tokenRetryHeader: string | null = null;
+	try {
+		const exchanged = await exchangeToken(key);
+		token = exchanged.token;
+		tokenStatus = exchanged.status;
+		tokenRetryHeader = exchanged.retryHeader ?? null;
+	} catch (error) {
+		logUpstreamError(requestId, error);
+		await db(owner, (q) =>
+			finish(q, job, 0, 0, undefined, "upstream", retryTime()),
+		);
+		return {
+			status: 502,
+			accepted: 0,
+			duplicates: 0,
+			empty: 0,
+			failed: dayList.length * endpoints.length,
+			days: dayList.length,
+			endpoints: endpoints.length,
+		};
+	}
+
+	if (!token) {
+		const code = tokenStatus === 429 ? "rate_limit" : "upstream";
+		console.error("garmin_upstream_failed", {
+			requestId,
+			stage: "token",
+			upstreamStatus: tokenStatus,
+		});
+		await db(owner, (q) =>
+			finish(q, job, 0, 0, undefined, code, retryTime(tokenRetryHeader)),
+		);
+		return {
+			status: code === "rate_limit" ? 429 : 502,
+			accepted: 0,
+			duplicates: 0,
+			empty: 0,
+			failed: dayList.length * endpoints.length,
+			days: dayList.length,
+			endpoints: endpoints.length,
+		};
+	}
+
+	const collected: CollectedItem[] = [];
+	let emptyCount = 0;
+	let failedCount = 0;
+	let rateLimited = false;
+	let retryHeader: string | null = null;
+
+	outer: for (const day of dayList) {
+		for (const endpoint of endpoints) {
+			try {
+				const { fields, response } = await fetchEndpoint(day, endpoint, token);
+				if (response.status === 429) {
+					rateLimited = true;
+					retryHeader = response.retryHeader ?? null;
+					console.error("garmin_upstream_failed", {
+						requestId,
+						stage: "endpoint",
+						endpoint,
+						upstreamStatus: 429,
+					});
+					break outer;
+				}
+				if (response.empty) {
+					emptyCount++;
+					continue;
+				}
+				if (response.data === undefined) {
+					failedCount++;
+					console.error("garmin_upstream_failed", {
+						requestId,
+						stage: "endpoint",
+						endpoint,
+						upstreamStatus: response.status,
+					});
+					continue;
+				}
+				const validated = validateGarminPayload(
+					endpoint,
+					fields,
+					response.data,
+				);
+				if (!validated.ok) {
+					failedCount++;
+					console.error("garmin_invalid_response", {
+						requestId,
+						endpoint,
+						reason: validated.reason,
+					});
+					continue;
+				}
+				collected.push({
+					day,
+					endpoint,
+					data: response.data,
+					sleepData: validated.sleepData,
+					restingHeartRate: validated.restingHeartRate,
+				});
+			} catch (error) {
+				failedCount++;
+				logUpstreamError(requestId, error);
+			}
+		}
+	}
+
+	return db(owner, async (q) => {
+		const [lock] = await q<{ locked: boolean }>(
+			"SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked",
+			[`${owner}garmin`],
+		);
+		if (!lock?.locked) throw new HttpError(409);
+
+		let accepted = 0;
+		let duplicates = 0;
+		for (const item of collected) {
+			const stored = await storeGarminRecord(
+				q,
+				job,
+				item.endpoint,
+				item.day,
+				today,
+				nowIso,
+				item.data,
+				item.sleepData,
+				item.restingHeartRate,
+			);
+			if (stored) accepted++;
+			else duplicates++;
+		}
+
+		const allFailed =
+			!rateLimited &&
+			failedCount > 0 &&
+			accepted === 0 &&
+			duplicates === 0 &&
+			emptyCount === 0;
+		if (rateLimited) {
+			await finish(
+				q,
+				job,
+				accepted,
+				duplicates,
+				today,
+				"rate_limit",
+				retryTime(retryHeader),
+			);
+			return {
+				status: 429,
+				accepted,
+				duplicates,
+				empty: emptyCount,
+				failed: failedCount,
+				days: dayList.length,
+				endpoints: endpoints.length,
+			};
+		}
+		if (allFailed) {
+			await finish(q, job, 0, 0, undefined, "upstream", retryTime());
+			return {
+				status: 502,
+				accepted: 0,
+				duplicates: 0,
+				empty: 0,
+				failed: failedCount,
+				days: dayList.length,
+				endpoints: endpoints.length,
+			};
+		}
+		await finish(q, job, accepted, duplicates, today);
+		return {
+			status: 200,
+			accepted,
+			duplicates,
+			empty: emptyCount,
+			failed: failedCount,
+			days: dayList.length,
+			endpoints: endpoints.length,
+		};
+	});
 }

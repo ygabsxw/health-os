@@ -279,9 +279,15 @@ export function Diary({
 export function Sources({
 	data,
 	reload,
+	syncGarmin,
+	syncing,
+	syncMessage,
 }: {
 	data: Overview;
 	reload: () => void;
+	syncGarmin: (days: 2 | 7) => Promise<void>;
+	syncing: boolean;
+	syncMessage: string;
 }) {
 	return (
 		<section className="tile sources">
@@ -318,12 +324,41 @@ export function Sources({
 								· {source.accepted} novos · {source.duplicates} duplicados
 							</p>
 						)}
+						{key === "garmin" && data.persistence !== "demo" && (
+							<div className="sourceActions">
+								<button
+									type="button"
+									className="sourceBtn"
+									disabled={syncing || !data.autoSync}
+									onClick={() => void syncGarmin(2)}
+								>
+									<Icon name="sync" size={16} />
+									{syncing ? "Sincronizando…" : "Sincronizar agora"}
+								</button>
+								<button
+									type="button"
+									className="textBtn"
+									disabled={syncing || !data.autoSync}
+									onClick={() => void syncGarmin(7)}
+								>
+									Importar últimos 7 dias
+								</button>
+							</div>
+						)}
+						{key === "garmin" && syncMessage && (
+							<p className="syncNote" role="status">
+								{syncMessage}
+							</p>
+						)}
 					</article>
 				);
 			})}
 			<p>
-				Atualizar consulta os registros do Health OS. A sincronização automática
-				continua desativada.
+				{data.persistence === "demo"
+					? "Demonstração local sem chamadas de rede."
+					: data.autoSync
+						? "Sincronização automática Garmin ativa (07:17, 11:17, 16:17 e 22:17). Atualizar consulta os registros já salvos no Health OS."
+						: "Sincronização automática pendente de configuração. Atualizar consulta os registros do Health OS."}
 			</p>
 			<h3>Instalar no iPhone</h3>
 			<p>

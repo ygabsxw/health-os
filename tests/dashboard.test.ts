@@ -202,3 +202,38 @@ test("daily battery exposes only confirmed deltas from a single report", async (
 	expect(data.battery).toEqual({ charged: 0, drained: 32 });
 	expect(JSON.stringify(data)).not.toContain("synthetic-only");
 });
+test("dashboard shows retroactively synced past sleep and exposes Garmin sync flags", async () => {
+	const id = randomUUID(),
+		job = randomUUID(),
+		rawId = randomUUID(),
+		yesterday = shift(day, -1);
+	await db(id, async (q) => {
+		await q(
+			"INSERT INTO health.sync_jobs(owner_id,id,provider,batch_id,digest,state,accepted,duplicates) VALUES ($1,$2,'garmin','retro',$3,'done',1,0)",
+			[id, job, "3".repeat(64)],
+		);
+		await q(
+			"INSERT INTO health.raw_records(owner_id,id,job_id,source,kind,external_id,revision,digest,payload,created_at) VALUES($1,$2,$3,'garmin','sleep',$4,1,$5,$6,now())",
+			[id, rawId, job, yesterday, "4".repeat(64), "{}"],
+		);
+		await q(
+			"INSERT INTO health.daily_metrics(owner_id,raw_id,local_day,metric,value,unit,created_at) VALUES($1,$2,$3,'sleepTimeSeconds',27000,'s',now())",
+			[id, rawId, yesterday],
+		);
+	});
+	vi.stubEnv("ENABLE_GARMIN", "false");
+	const disabledOverview = await (await request(undefined, origin, id)).json();
+	expect(disabledOverview.garminEnabled).toBe(false);
+	expect(disabledOverview.autoSync).toBe(false);
+	const yesterdayRow = disabledOverview.days.find(
+		(d: { day: string }) => d.day === yesterday,
+	);
+	expect(yesterdayRow.sleep.minutes).toBe(450);
+	expect(yesterdayRow.sleep.score.value).toBeCloseTo((450 / 465) * 100, 4);
+
+	vi.stubEnv("ENABLE_GARMIN", "true");
+	vi.stubEnv("GARMIN_API_KEY", "synthetic");
+	const enabledOverview = await (await request(undefined, origin, id)).json();
+	expect(enabledOverview.garminEnabled).toBe(true);
+	expect(enabledOverview.autoSync).toBe(true);
+});

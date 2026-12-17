@@ -13,6 +13,7 @@ import {
 import { backup, decrypt, restore } from "../scripts/backup.ts";
 import { connection, type Database, type Query } from "../src/db/connection.ts";
 import { getStatus, ingest } from "../src/server/api.ts";
+import { syncGarminBatch } from "../src/server/garmin.ts";
 import {
 	authorize,
 	limiter,
@@ -20,6 +21,7 @@ import {
 	sha,
 	trustedOrigin,
 } from "../src/server/security.ts";
+import { runGarminUiSync, runScheduledGarminSync } from "../src/server/sync.ts";
 import { apple } from "../src/validation/batches.ts";
 
 const owner = randomUUID(),
@@ -306,6 +308,186 @@ test("Garmin sync trims API key whitespace and returns 502 on upstream redirects
 			),
 		),
 	).toEqual([{ state: "failed", error_code: "upstream" }]);
+});
+test("Garmin single-endpoint 204 and restingHeartRate normalization", async () => {
+	await admin(owner, (q) =>
+		q("UPDATE health.sync_jobs SET retry_at=NULL WHERE provider='garmin'"),
+	);
+	const day = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+	vi.stubEnv("ENABLE_GARMIN", "true");
+	vi.stubEnv("GARMIN_API_KEY", "synthetic");
+	const fetchMock = vi
+		.spyOn(globalThis, "fetch")
+		.mockResolvedValueOnce(new Response("test.token.synthetic"))
+		.mockResolvedValueOnce(new Response(null, { status: 204 }))
+		.mockResolvedValueOnce(new Response("test.token.synthetic"))
+		.mockResolvedValueOnce(
+			Response.json({
+				restingHeartRate: 54,
+				avgWakingRespirationValue: 14,
+				averageStressLevel: 25,
+				lastSyncTimestampGMT: "2026-12-14T12:00:00.0",
+			}),
+		);
+	const emptyRes = await send(
+		{ batchId: randomUUID(), day, endpoint: "sleep" },
+		garmin,
+		"garmin",
+	);
+	expect(emptyRes.status).toBe(200);
+	expect(await emptyRes.json()).toMatchObject({ accepted: 0, duplicates: 0 });
+	const summaryRes = await send(
+		{ batchId: randomUUID(), day, endpoint: "summary" },
+		garmin,
+		"garmin",
+	);
+	expect(summaryRes.status).toBe(200);
+	expect(await summaryRes.json()).toMatchObject({ accepted: 1, duplicates: 0 });
+	expect(
+		await db(owner, (q) =>
+			q(
+				"SELECT metric,value,unit,local_day::text AS day FROM health.samples WHERE metric='restingHeartRate' AND local_day=$1",
+				[day],
+			),
+		),
+	).toEqual([
+		{ metric: "restingHeartRate", value: 54, unit: "count/min", day },
+	]);
+	expect(fetchMock).toHaveBeenCalledTimes(4);
+});
+test("Garmin batch sync reuses token, deduplicates and stops on 429 cooldown", async () => {
+	await admin(owner, (q) =>
+		q("UPDATE health.sync_jobs SET retry_at=NULL WHERE provider='garmin'"),
+	);
+	vi.stubEnv("ENABLE_GARMIN", "true");
+	vi.stubEnv("GARMIN_API_KEY", "synthetic");
+	const fetchMock = vi
+		.spyOn(globalThis, "fetch")
+		.mockResolvedValueOnce(new Response("test.token.batch"))
+		.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 25200 }))
+		.mockResolvedValueOnce(Response.json({ restingHeartRate: 52 }))
+		.mockResolvedValueOnce(new Response(null, { status: 204 }))
+		.mockResolvedValueOnce(Response.json([]))
+		.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 24000 }))
+		.mockResolvedValueOnce(Response.json({ restingHeartRate: 53 }))
+		.mockResolvedValueOnce(Response.json([{ charged: 60, drained: 40 }]))
+		.mockResolvedValueOnce(Response.json([]));
+	const first = await syncGarminBatch(db, owner, { days: 2, trigger: "cron" });
+	expect(first).toMatchObject({
+		status: 200,
+		accepted: 7,
+		duplicates: 0,
+		empty: 1,
+		failed: 0,
+		days: 2,
+		endpoints: 4,
+	});
+	expect(fetchMock).toHaveBeenCalledTimes(9);
+
+	fetchMock.mockClear();
+	fetchMock
+		.mockResolvedValueOnce(new Response("test.token.batch"))
+		.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 25200 }))
+		.mockResolvedValueOnce(Response.json({ restingHeartRate: 52 }))
+		.mockResolvedValueOnce(new Response(null, { status: 204 }))
+		.mockResolvedValueOnce(Response.json([]))
+		.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 24000 }))
+		.mockResolvedValueOnce(Response.json({ restingHeartRate: 53 }))
+		.mockResolvedValueOnce(Response.json([{ charged: 60, drained: 40 }]))
+		.mockResolvedValueOnce(Response.json([]));
+	const second = await syncGarminBatch(db, owner, { days: 2, trigger: "cron" });
+	expect(second).toMatchObject({
+		status: 200,
+		accepted: 0,
+		duplicates: 7,
+		empty: 1,
+		failed: 0,
+	});
+
+	fetchMock.mockClear();
+	fetchMock
+		.mockResolvedValueOnce(new Response("test.token.batch"))
+		.mockResolvedValueOnce(
+			new Response("slow down", {
+				status: 429,
+				headers: { "retry-after": "120" },
+			}),
+		);
+	const limited = await syncGarminBatch(db, owner, {
+		days: 2,
+		trigger: "manual",
+	});
+	expect(limited.status).toBe(429);
+	expect(fetchMock).toHaveBeenCalledTimes(2);
+	await expect(
+		syncGarminBatch(db, owner, { days: 1, trigger: "manual" }),
+	).rejects.toMatchObject({ status: 429 });
+});
+test("UI sync endpoint and scheduled cron handler enforce auth, origin and config gates", async () => {
+	await admin(owner, (q) =>
+		q("UPDATE health.sync_jobs SET retry_at=NULL WHERE provider='garmin'"),
+	);
+	const origin = "https://health-os.example";
+	vi.stubEnv("APP_ORIGIN", origin);
+	vi.stubEnv("ENABLE_GARMIN", "false");
+	expect(await runScheduledGarminSync(db, () => owner)).toEqual({
+		skipped: true,
+	});
+	vi.stubEnv("ENABLE_GARMIN", "true");
+	vi.stubEnv("GARMIN_API_KEY", "synthetic");
+	vi.stubEnv("ENABLE_NEON_DB", "true");
+	vi.stubEnv("ALLOW_REMOTE_HEALTH", "false");
+	expect(await runScheduledGarminSync(db, () => owner)).toEqual({
+		skipped: true,
+	});
+	vi.stubEnv("ENABLE_NEON_DB", "false");
+
+	const makeReq = (body: unknown, reqOrigin = origin) =>
+		new Request(`${origin}/api/sync/garmin/run`, {
+			method: "POST",
+			headers: { origin: reqOrigin, "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+	expect(
+		(await runGarminUiSync(makeReq({}), db, async () => null)).status,
+	).toBe(401);
+	expect(
+		(
+			await runGarminUiSync(
+				makeReq({}, "https://evil.example"),
+				db,
+				async () => owner,
+			)
+		).status,
+	).toBe(403);
+	expect(
+		(await runGarminUiSync(makeReq({ days: 8 }), db, async () => owner)).status,
+	).toBe(400);
+
+	const fetchMock = vi
+		.spyOn(globalThis, "fetch")
+		.mockResolvedValueOnce(new Response("test.token.ui"))
+		.mockResolvedValue(new Response(null, { status: 204 }));
+	const uiRes = await runGarminUiSync(
+		makeReq({ days: 1 }),
+		db,
+		async () => owner,
+	);
+	expect(uiRes.status).toBe(200);
+	expect(await uiRes.json()).toMatchObject({
+		accepted: 0,
+		duplicates: 0,
+		empty: 4,
+		failed: 0,
+		days: 1,
+		endpoints: 4,
+	});
+	expect(fetchMock).toHaveBeenCalledTimes(5);
+	fetchMock
+		.mockResolvedValueOnce(new Response("test.token.cron"))
+		.mockResolvedValue(new Response(null, { status: 204 }));
+	const cronRes = await runScheduledGarminSync(db, () => owner);
+	expect(cronRes).toMatchObject({ skipped: false, status: 200 });
 });
 test("encrypted restore into a separate empty database preserves checksums and excludes tokens", async () => {
 	const key = randomBytes(32);

@@ -110,3 +110,11 @@ unset ingest_key
 ```
 
 Para atividades, troque o identificador do lote e o endpoint para `activities`. Um lote repetido com o mesmo conteúdo verifica idempotência. Para uma nova consulta deliberada daquele dia, use outro identificador. A chave Garmin Personal API fica no servidor e o token Garmin de ingestão autentica apenas a chamada ao Health OS.
+
+## Sincronização automática e pelo painel
+
+Com `ENABLE_GARMIN=true`, `GARMIN_API_KEY` configurada e `ALLOW_REMOTE_HEALTH=true`:
+
+- **Cron Trigger no Worker**: o entrypoint `./src/worker.ts` agenda a execução automática quatro vezes ao dia (`17 10,14,19,1 * * *` em UTC, equivalente a 07:17, 11:17, 16:17 e 22:17 em `America/Sao_Paulo`) para buscar os últimos 2 dias de `sleep`, `summary` (incluindo `restingHeartRate`), `battery` e `activities`, trocando o token Garmin uma única vez por execução.
+- **Botões em Fontes**: na aba **Fontes** do painel, os botões **Sincronizar agora** (últimos 2 dias) e **Importar últimos 7 dias** chamam `POST /api/sync/garmin/run` usando a sessão autenticada do titular e validação de origem, eliminando a necessidade de comandos manuais no terminal.
+- **Registros retroativos**: dias anteriores importados depois da meia-noite passam a aparecer normalmente em **Hoje**, **Sono**, **Histórico** e **Diário e insights**; o **Algorithm Lab** continua aplicando corte estrito por instante de ingestão para simulações prospectivas.

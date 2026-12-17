@@ -46,4 +46,6 @@ export type Overview = {
 	sources: Status[];
 	battery: { charged: number | null; drained: number | null } | null;
 	persistence: "enabled" | "blocked" | "migration" | "demo";
+	garminEnabled: boolean;
+	autoSync: boolean;
 };

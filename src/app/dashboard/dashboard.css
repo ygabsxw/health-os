@@ -542,6 +542,40 @@ button.tile:hover {
 	padding: 20px 0;
 	border-block-end: 1px solid var(--line);
 }
+.sourceActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 14px;
+	margin-top: 12px;
+}
+.sourceBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px;
+	min-height: 38px;
+	border-radius: 10px;
+	background: var(--soft);
+	border: 1px solid var(--line);
+	color: var(--ink);
+	font-size: 0.87rem;
+	font-weight: 560;
+}
+.sourceBtn:where(:enabled:hover) {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+.sourceBtn:disabled,
+.textBtn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+.syncNote {
+	margin-top: 10px;
+	color: var(--accent);
+	font-size: 0.87rem;
+}
 .sources > h3 {
 	margin-top: 24px;
 }
