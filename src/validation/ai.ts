@@ -81,12 +81,58 @@ export const aiHypothesis = z.strictObject({
 });
 export type AiHypothesis = z.infer<typeof aiHypothesis>;
 
-export const aiModelJsonOutput = z.strictObject({
-	summary: z.string().trim().min(1).max(1200),
-	facts: z.array(aiFact).max(12),
-	hypotheses: z.array(aiHypothesis).max(6),
-	actions: z.array(z.string().trim().min(1).max(240)).max(6),
-});
+export const aiModelJsonOutput = z
+	.object({
+		summary: z.string().trim().min(1),
+		facts: z
+			.array(
+				z.object({
+					statement: z.string().trim().min(1),
+					source: z.string().trim().min(1).default("Health OS"),
+					date: z.string().trim().min(1).default("recente"),
+				}),
+			)
+			.default([]),
+		hypotheses: z
+			.array(
+				z.object({
+					statement: z.string().trim().min(1),
+					basis: z.string().trim().min(1).default("Registros sincronizados"),
+				}),
+			)
+			.default([]),
+		actions: z
+			.array(
+				z.union([
+					z.string().trim().min(1),
+					z
+						.object({
+							action: z.string().trim().min(1).optional(),
+							text: z.string().trim().min(1).optional(),
+							title: z.string().trim().min(1).optional(),
+						})
+						.transform((o) => o.action ?? o.text ?? o.title ?? ""),
+				]),
+			)
+			.default([]),
+	})
+	.transform((raw) => ({
+		summary: raw.summary.slice(0, 1200),
+		facts: raw.facts.slice(0, 12).map((f) => ({
+			statement: f.statement.slice(0, 280),
+			source: f.source.slice(0, 80),
+			date: f.date.slice(0, 40),
+		})),
+		hypotheses: raw.hypotheses.slice(0, 6).map((h) => ({
+			statement: h.statement.slice(0, 280),
+			basis: h.basis.slice(0, 160),
+		})),
+		actions: raw.actions
+			.map((a) => a.trim())
+			.filter(Boolean)
+			.slice(0, 6)
+			.map((a) => a.slice(0, 240)),
+	}));
 export type AiModelJsonOutput = z.infer<typeof aiModelJsonOutput>;
 
 export const aiResponseSchema = z.strictObject({

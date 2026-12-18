@@ -349,6 +349,11 @@ test("ai coach enforces auth, isolation, zero-egress default, category gating, q
 			)
 			.mockRejectedValueOnce(Error("network_down"));
 
+		const expectedReasons = [
+			"unexpected_redirect",
+			"invalid_json",
+			"provider_error",
+		];
 		for (let i = 0; i < 3; i++) {
 			const res = await aiCoach(
 				makeReq("POST", "/api/ai/coach", {
@@ -362,7 +367,7 @@ test("ai coach enforces auth, isolation, zero-egress default, category gating, q
 			);
 			const parsed = aiResponseSchema.parse(await res.json());
 			expect(parsed.mode).toBe("deterministic");
-			expect(parsed.fallbackReason).toBe("provider_error");
+			expect(parsed.fallbackReason).toBe(expectedReasons[i]);
 		}
 		expect(failingFetch).toHaveBeenCalledTimes(3);
 

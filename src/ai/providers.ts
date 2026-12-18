@@ -82,7 +82,11 @@ export function configuredProviders(): ProviderDescriptor[] {
 function stripJsonFence(text: string): string {
 	const trimmed = text.trim();
 	const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-	return fenced?.[1]?.trim() ?? trimmed;
+	const body = fenced?.[1]?.trim() ?? trimmed;
+	const start = body.indexOf("{");
+	const end = body.lastIndexOf("}");
+	if (start >= 0 && end > start) return body.slice(start, end + 1);
+	return body;
 }
 
 async function postJson(
@@ -131,8 +135,11 @@ export async function callProvider(
 				contents: [{ role: "user", parts: [{ text: userPrompt }] }],
 				generationConfig: {
 					temperature: 0.2,
-					maxOutputTokens: 900,
+					maxOutputTokens: 2048,
 					responseMimeType: "application/json",
+					...(model.startsWith("gemini-2.5")
+						? { thinkingConfig: { thinkingBudget: 0 } }
+						: {}),
 				},
 			},
 			fetchImpl,
@@ -184,7 +191,7 @@ export async function callProvider(
 			{
 				model,
 				temperature: 0.2,
-				max_tokens: 900,
+				max_tokens: 1800,
 				response_format: { type: "json_object" },
 				messages: [
 					{ role: "system", content: systemPrompt },

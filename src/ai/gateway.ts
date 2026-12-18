@@ -331,19 +331,28 @@ async function executeAi(params: {
 		return response;
 	} catch (error) {
 		recordProviderFailure(gate.provider, nowMs);
+		const safeReason =
+			error instanceof Error &&
+			/^(provider_http_\d+|unexpected_redirect|empty_model_output|provider_unconfigured|invalid_model)$/.test(
+				error.message,
+			)
+				? error.message
+				: error instanceof SyntaxError
+					? "invalid_json"
+					: "provider_error";
 		console.error("ai_provider_fallback", {
 			provider: gate.provider,
 			kind,
-			reason: error instanceof Error ? error.message.slice(0, 60) : "unknown",
+			reason: safeReason,
 		});
 		const fallback =
 			kind === "briefing"
 				? buildDeterministicBriefing(day, bundle, {
-						fallbackReason: "provider_error",
+						fallbackReason: safeReason,
 						quota: { usedToday: state.usedToday, limit: gate.limit },
 					})
 				: buildDeterministicCoachAnswer(day, question ?? "", bundle, {
-						fallbackReason: "provider_error",
+						fallbackReason: safeReason,
 						quota: { usedToday: state.usedToday, limit: gate.limit },
 					});
 		await recordAiEvent(q, owner, {
