@@ -220,10 +220,22 @@ export function CoachPanel({ today }: { today: string }) {
 		}
 	}
 
-	async function submitConsent(revoke = false) {
+	async function submitConsent(
+		revoke = false,
+		override?: {
+			enabled?: boolean;
+			provider?: AiProvider;
+			model?: string;
+			categories?: AiCategory[];
+		},
+	) {
 		if (!consentState?.canSave) return;
 		setSavingConsent(true);
 		setStatusNote("");
+		const nextEnabled = override?.enabled ?? enabled;
+		const nextProvider = override?.provider ?? provider;
+		const nextModel = override?.model ?? model;
+		const nextCategories = override?.categories ?? categories;
 		try {
 			const body = revoke
 				? {
@@ -236,10 +248,10 @@ export function CoachPanel({ today }: { today: string }) {
 					}
 				: {
 						previous: consentState.consent.revision,
-						enabled,
-						provider: enabled ? provider : null,
-						model: enabled ? model.trim() || null : null,
-						categories: enabled ? categories : [],
+						enabled: nextEnabled,
+						provider: nextEnabled ? nextProvider : null,
+						model: nextEnabled ? nextModel.trim() || null : null,
+						categories: nextEnabled ? nextCategories : [],
 						dailyLimit,
 					};
 			const res = await fetch("/api/ai/consent", {
@@ -264,12 +276,32 @@ export function CoachPanel({ today }: { today: string }) {
 			setStatusNote(
 				revoke
 					? "Consentimento revogado imediatamente. Nenhum dado será enviado para IA externa."
-					: "Preferências de consentimento de IA salvas.",
+					: override?.provider
+						? `Modelo ativo alterado para ${override.provider} (${nextModel}).`
+						: "Preferências de IA salvas.",
 			);
 		} catch {
 			setStatusNote("Não foi possível salvar o consentimento de IA.");
 		} finally {
 			setSavingConsent(false);
+		}
+	}
+
+	function handleProviderChange(next: AiProvider) {
+		setProvider(next);
+		const desc = consentState?.providers.find((p) => p.id === next);
+		const nextModel = desc?.defaultModel ?? model;
+		if (desc) setModel(nextModel);
+		if (consentState?.canSave && (enabled || consentState.consent.enabled)) {
+			const cats = categories.length ? categories : categoriesOrder;
+			if (!categories.length) setCategories(cats);
+			setEnabled(true);
+			void submitConsent(false, {
+				enabled: true,
+				provider: next,
+				model: nextModel,
+				categories: cats,
+			});
 		}
 	}
 
@@ -298,10 +330,41 @@ export function CoachPanel({ today }: { today: string }) {
 			<form className="nutrition-card" onSubmit={(e) => void askCoach(e)}>
 				<h2>Perguntar ao AI Coach</h2>
 				<p>
-					Consultas somente leitura pelas ferramentas tipadas do Health OS. Sem
-					consentimento externo ativo, a resposta usa o motor determinístico
-					local.
+					{consentState?.consent.enabled
+						? `Modelo ativo no chat: ${consentState.consent.provider} (${consentState.consent.model ?? model}). Troque abaixo a qualquer momento.`
+						: "Modo determinístico local ativo. Ative uma IA abaixo se quiser usar modelos externos."}
 				</p>
+				{consentState && (
+					<div className="controls">
+						<label>
+							Provedor no chat
+							<select
+								value={provider}
+								disabled={!consentState.canSave || savingConsent}
+								onChange={(e) =>
+									handleProviderChange(e.target.value as AiProvider)
+								}
+							>
+								{consentState.providers.map((item) => (
+									<option key={item.id} value={item.id}>
+										{item.label} (
+										{item.configured ? "configurado" : "sem chave no servidor"})
+									</option>
+								))}
+							</select>
+						</label>
+						<label>
+							Modelo ativo
+							<input
+								type="text"
+								maxLength={80}
+								value={model}
+								disabled={!consentState.canSave || savingConsent}
+								onChange={(e) => setModel(e.target.value)}
+							/>
+						</label>
+					</div>
+				)}
 				<div className="actions coach-prompts">
 					{quickQuestions.map((item) => (
 						<button type="button" key={item} onClick={() => setQuestion(item)}>
@@ -342,12 +405,16 @@ export function CoachPanel({ today }: { today: string }) {
 
 			{answer && <AiResultBlock title="Resposta do Coach" result={answer} />}
 
-			<section className="nutrition-card">
-				<h2>Privacidade e consentimento de IA</h2>
+			<details className="nutrition-card">
+				<summary>
+					<strong>Privacidade, consentimento e auditoria</strong>{" "}
+					{consentState
+						? `(${consentState.consent.enabled ? `IA ativa · ${consentState.usedToday}/${consentState.consent.dailyLimit} hoje` : "Desativado · zero egress"})`
+						: ""}
+				</summary>
 				<p>
-					Por padrão, nenhum dado pessoal sai do servidor. Só há envio externo
-					se você autorizar explicitamente um provedor configurado e marcar as
-					categorias permitidas. Prompts nunca são armazenados na auditoria.
+					Você só precisa autorizar uma vez; depois basta trocar o provedor no
+					seletor do chat acima. Prompts nunca são armazenados na auditoria.
 				</p>
 				{consentState && (
 					<>
@@ -372,14 +439,9 @@ export function CoachPanel({ today }: { today: string }) {
 								<select
 									value={provider}
 									disabled={!consentState.canSave || savingConsent}
-									onChange={(e) => {
-										const next = e.target.value as AiProvider;
-										setProvider(next);
-										const desc = consentState.providers.find(
-											(p) => p.id === next,
-										);
-										if (desc) setModel(desc.defaultModel);
-									}}
+									onChange={(e) =>
+										handleProviderChange(e.target.value as AiProvider)
+									}
 								>
 									{consentState.providers.map((item) => (
 										<option key={item.id} value={item.id}>
@@ -490,7 +552,7 @@ export function CoachPanel({ today }: { today: string }) {
 						)}
 					</>
 				)}
-			</section>
+			</details>
 		</section>
 	);
 }
