@@ -163,7 +163,8 @@ test("ai coach enforces auth, isolation, zero-egress default, category gating, q
 				.status,
 		).toBe(401);
 
-		// 2. Zero-egress default: consent off -> deterministic with zero external calls
+		// 2. When no AI provider key is configured, deterministic fallback runs with zero external calls
+		vi.stubEnv("AI_GEMINI_API_KEY", "");
 		const blockedFetch = vi.fn<typeof fetch>();
 		const briefingOffRes = await aiBriefing(
 			makeReq("GET", "/api/ai/briefing"),
@@ -175,11 +176,12 @@ test("ai coach enforces auth, isolation, zero-egress default, category gating, q
 		expect(briefingOffRes.status).toBe(200);
 		const briefingOff = aiResponseSchema.parse(await briefingOffRes.json());
 		expect(briefingOff.mode).toBe("deterministic");
-		expect(briefingOff.fallbackReason).toBe("consent_disabled");
+		expect(briefingOff.fallbackReason).toBe("provider_unconfigured");
 		expect(briefingOff.facts.length).toBeGreaterThan(0);
 		expect(blockedFetch).not.toHaveBeenCalled();
 
-		// 3. Grant granular consent ONLY for "sleep" and test category gating + prompt-injection wrapper
+		// 3. Re-enable key: AI works directly without requiring prior consent approval, and respects category restrictions if saved
+		vi.stubEnv("AI_GEMINI_API_KEY", "test-secret-gemini-key");
 		const consentRes1 = await aiConsent(
 			makeReq("POST", "/api/ai/consent", {
 				previous: 0,
@@ -387,33 +389,35 @@ test("ai coach enforces auth, isolation, zero-egress default, category gating, q
 		expect(breakerParsed.fallbackReason).toBe("circuit_breaker_open");
 		expect(failingFetch).toHaveBeenCalledTimes(3);
 
-		// 7. Instant revocation stops external calls immediately
+		// 7. Switching provider directly in coach request works immediately without re-consenting
 		resetAiGatewayState();
-		await aiConsent(
-			makeReq("POST", "/api/ai/consent", {
-				previous: 2,
-				enabled: false,
-				provider: null,
-				model: null,
-				categories: [],
-				dailyLimit: 20,
+		vi.stubEnv("AI_GROQ_API_KEY", "test-groq-key");
+		const groqFetch = vi.fn<typeof fetch>(async () =>
+			Response.json({
+				choices: [
+					{
+						message: {
+							content: JSON.stringify(geminiPayload),
+						},
+					},
+				],
 			}),
-			db,
-			async () => owner,
-			now,
 		);
-		const afterRevoke = await aiCoach(
+		const viaGroq = await aiCoach(
 			makeReq("POST", "/api/ai/coach", {
-				question: "Pergunta após revogação sobre sono",
+				question: "Pergunta direta com Groq sobre sono",
 				days: 7,
+				provider: "groq",
 			}),
 			db,
 			async () => owner,
 			now,
-			geminiFetch,
+			groqFetch,
 		);
-		expect((await afterRevoke.json()).fallbackReason).toBe("consent_disabled");
-		expect(geminiFetch).toHaveBeenCalledTimes(2);
+		const groqParsed = aiResponseSchema.parse(await viaGroq.json());
+		expect(groqParsed.mode).toBe("ai");
+		expect(groqParsed.provider).toBe("groq");
+		expect(groqFetch).toHaveBeenCalledTimes(1);
 
 		// 8. Backup v8 round-trip & v7 -> v8 compatibility
 		const key = randomBytes(32);

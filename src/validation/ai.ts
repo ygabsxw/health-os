@@ -65,6 +65,8 @@ export type AiAuditEvent = {
 export const aiCoachRequest = z.strictObject({
 	question: z.string().trim().min(3).max(600),
 	days: z.union([z.literal(7), z.literal(14), z.literal(30)]).default(14),
+	provider: aiProvider.optional(),
+	model: z.string().trim().min(1).max(80).optional(),
 });
 export type AiCoachRequest = z.infer<typeof aiCoachRequest>;
 

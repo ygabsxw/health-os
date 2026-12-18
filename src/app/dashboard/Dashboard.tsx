@@ -159,10 +159,12 @@ export function Dashboard({ timezone }: { timezone: string }) {
 		},
 		[sample, today],
 	);
+	const hasDashboard = Boolean(data);
 	useEffect(() => {
+		if (!sample && !hasDashboard) return;
 		void loadBriefing(false);
 		return () => briefingActive.current?.abort();
-	}, [loadBriefing]);
+	}, [loadBriefing, sample, hasDashboard]);
 	const last = data?.days.at(-1);
 	const dateKey = last?.day ?? today;
 	const pending = sample ? simulation : memory;

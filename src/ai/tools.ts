@@ -202,15 +202,18 @@ export async function getRecoveryTrend(
 	days: number,
 	now: Date,
 	timezone: string,
+	precomputedRows?: Awaited<ReturnType<typeof computeOverviewWindow>>,
 ): Promise<RecoveryTrendResult> {
-	const rows = await computeOverviewWindow(
-		q,
-		owner,
-		end,
-		Math.min(days, 14),
-		now,
-		timezone,
-	);
+	const rows =
+		precomputedRows ??
+		(await computeOverviewWindow(
+			q,
+			owner,
+			end,
+			Math.min(days, 14),
+			now,
+			timezone,
+		));
 	return {
 		days: rows.slice(-7).map((row) => ({
 			day: row.day,
@@ -233,8 +236,11 @@ export async function getSleepStatistics(
 	days: number,
 	now: Date,
 	timezone: string,
+	precomputedRows?: Awaited<ReturnType<typeof computeOverviewWindow>>,
 ): Promise<SleepStatisticsResult> {
-	const rows = await computeOverviewWindow(q, owner, end, days, now, timezone);
+	const rows =
+		precomputedRows ??
+		(await computeOverviewWindow(q, owner, end, days, now, timezone));
 	const withSleep = rows.filter(
 		(r) => r.sleep.minutes !== null || r.sleep.score.value !== null,
 	);
@@ -282,8 +288,9 @@ async function loadWorkouts(q: Query) {
 export async function getMuscleLoad(
 	q: Query,
 	now: Date,
+	precomputedItems?: Awaited<ReturnType<typeof loadWorkouts>>,
 ): Promise<MuscleLoadResult> {
-	const items = await loadWorkouts(q);
+	const items = precomputedItems ?? (await loadWorkouts(q));
 	const summary = trainingSummary(items, now.getTime());
 	const activeRegions = [...summary.regions.entries()]
 		.filter(([, val]) => val.sets > 0 || val.residual > 0.05 || val.jiu > 0)
@@ -310,10 +317,14 @@ export async function getWorkoutProgress(
 	days: number,
 	now: Date,
 	timezone: string,
+	precomputedRows?: Awaited<ReturnType<typeof computeOverviewWindow>>,
+	precomputedItems?: Awaited<ReturnType<typeof loadWorkouts>>,
 ): Promise<WorkoutProgressResult> {
 	const [items, rows] = await Promise.all([
-		loadWorkouts(q),
-		computeOverviewWindow(q, owner, end, Math.min(days, 14), now, timezone),
+		precomputedItems ? Promise.resolve(precomputedItems) : loadWorkouts(q),
+		precomputedRows
+			? Promise.resolve(precomputedRows)
+			: computeOverviewWindow(q, owner, end, Math.min(days, 14), now, timezone),
 	]);
 	const summary = trainingSummary(items, now.getTime());
 	const recentGarminActivities = rows.flatMap((row) =>
@@ -459,29 +470,48 @@ export async function runAuthorizedTools(
 		allowed.has(TOOL_CATEGORIES[tool]),
 	);
 	const includeNutrition = allowed.has("nutrition");
-	const [
-		recoveryTrend,
-		sleepStatistics,
-		muscleLoad,
-		workoutProgress,
-		habitImpact,
-	] = await Promise.all([
-		toolsUsed.includes("getRecoveryTrend")
-			? getRecoveryTrend(q, owner, end, days, now, timezone)
-			: Promise.resolve(null),
-		toolsUsed.includes("getSleepStatistics")
-			? getSleepStatistics(q, owner, end, days, now, timezone)
-			: Promise.resolve(null),
-		toolsUsed.includes("getMuscleLoad")
-			? getMuscleLoad(q, now)
-			: Promise.resolve(null),
-		toolsUsed.includes("getWorkoutProgress")
-			? getWorkoutProgress(q, owner, end, days, now, timezone)
-			: Promise.resolve(null),
+	const needsOverview =
+		toolsUsed.includes("getRecoveryTrend") ||
+		toolsUsed.includes("getSleepStatistics") ||
+		toolsUsed.includes("getWorkoutProgress");
+	const needsWorkouts =
+		toolsUsed.includes("getMuscleLoad") ||
+		toolsUsed.includes("getWorkoutProgress");
+
+	const [sharedRows, sharedWorkouts, habitImpact] = await Promise.all([
+		needsOverview
+			? computeOverviewWindow(q, owner, end, days, now, timezone)
+			: Promise.resolve(undefined),
+		needsWorkouts ? loadWorkouts(q) : Promise.resolve(undefined),
 		toolsUsed.includes("getHabitImpact")
 			? getHabitImpact(q, owner, end, days, now, timezone, includeNutrition)
 			: Promise.resolve(null),
 	]);
+
+	const [recoveryTrend, sleepStatistics, muscleLoad, workoutProgress] =
+		await Promise.all([
+			toolsUsed.includes("getRecoveryTrend")
+				? getRecoveryTrend(q, owner, end, days, now, timezone, sharedRows)
+				: Promise.resolve(null),
+			toolsUsed.includes("getSleepStatistics")
+				? getSleepStatistics(q, owner, end, days, now, timezone, sharedRows)
+				: Promise.resolve(null),
+			toolsUsed.includes("getMuscleLoad")
+				? getMuscleLoad(q, now, sharedWorkouts)
+				: Promise.resolve(null),
+			toolsUsed.includes("getWorkoutProgress")
+				? getWorkoutProgress(
+						q,
+						owner,
+						end,
+						days,
+						now,
+						timezone,
+						sharedRows,
+						sharedWorkouts,
+					)
+				: Promise.resolve(null),
+		]);
 	return {
 		toolsUsed,
 		recoveryTrend,

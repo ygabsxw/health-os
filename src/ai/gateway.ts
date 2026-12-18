@@ -26,6 +26,18 @@ import {
 	type ToolBundle,
 } from "./tools.ts";
 
+const PROVIDER_ORDER: AiProvider[] = [
+	"gemini",
+	"groq",
+	"openrouter",
+	"qwen",
+	"ollama",
+];
+
+function firstConfiguredProvider(): AiProvider | null {
+	return PROVIDER_ORDER.find((id) => isProviderConfigured(id)) ?? null;
+}
+
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const CACHE_MAX = 64;
 const BREAKER_THRESHOLD = 3;
@@ -131,6 +143,7 @@ function checkExternalGate(
 	consent: AiConsentState,
 	usedToday: number,
 	nowMs: number,
+	overrideProvider?: AiProvider,
 ):
 	| { allowed: true; provider: AiProvider; limit: number }
 	| {
@@ -140,23 +153,19 @@ function checkExternalGate(
 			limit: number;
 	  } {
 	const limit = effectiveLimit(consent);
-	if (!consent.enabled || !consent.provider) {
+	const provider =
+		overrideProvider ??
+		(consent.provider && isProviderConfigured(consent.provider)
+			? consent.provider
+			: firstConfiguredProvider());
+	if (!provider) {
 		return {
 			allowed: false,
-			reason: "consent_disabled",
-			status: "denied",
+			reason: "provider_unconfigured",
+			status: "fallback",
 			limit,
 		};
 	}
-	if (!consent.categories.length) {
-		return {
-			allowed: false,
-			reason: "no_categories_consented",
-			status: "denied",
-			limit,
-		};
-	}
-	const provider = consent.provider;
 	if (provider !== "ollama" && process.env.ALLOW_REMOTE_HEALTH !== "true") {
 		return {
 			allowed: false,
@@ -203,6 +212,8 @@ async function executeAi(params: {
 	requestedTools: AiToolName[];
 	question?: string;
 	forceRefresh?: boolean;
+	overrideProvider?: AiProvider;
+	overrideModel?: string;
 	fetchImpl?: typeof fetch;
 }): Promise<AiResponse> {
 	const {
@@ -216,11 +227,18 @@ async function executeAi(params: {
 		requestedTools,
 		question,
 		forceRefresh = false,
+		overrideProvider,
+		overrideModel,
 		fetchImpl = fetch,
 	} = params;
 	const nowMs = now.getTime();
 	const state = await loadAiState(q, day, timezone);
-	const gate = checkExternalGate(state.consent, state.usedToday, nowMs);
+	const gate = checkExternalGate(
+		state.consent,
+		state.usedToday,
+		nowMs,
+		overrideProvider,
+	);
 
 	if (!gate.allowed) {
 		const localBundle = await runAuthorizedTools(
@@ -243,12 +261,12 @@ async function executeAi(params: {
 						fallbackReason: gate.reason,
 						quota: { usedToday: state.usedToday, limit: gate.limit },
 					});
-		if (kind === "coach" || state.consent.enabled) {
+		if (kind === "coach") {
 			await recordAiEvent(q, owner, {
 				kind,
-				provider: state.consent.provider ?? "local",
-				model: state.consent.model ?? "deterministic-v1",
-				categories: state.consent.categories,
+				provider: overrideProvider ?? state.consent.provider ?? "local",
+				model: overrideModel ?? state.consent.model ?? "deterministic-v1",
+				categories: [...ALL_AI_CATEGORIES],
 				tools: localBundle.toolsUsed,
 				status: gate.status,
 			});
@@ -256,8 +274,15 @@ async function executeAi(params: {
 		return aiResponseSchema.parse(response);
 	}
 
-	const model = state.consent.model?.trim() || defaultModelFor(gate.provider);
-	const cacheKey = `${owner}:${kind}:${day}:${state.consent.revision}:${gate.provider}:${model}:${[...state.consent.categories].sort().join(",")}:${sha(question ?? "")}`;
+	const model =
+		overrideModel?.trim() ||
+		(overrideProvider && overrideProvider !== state.consent.provider
+			? defaultModelFor(gate.provider)
+			: state.consent.model?.trim() || defaultModelFor(gate.provider));
+	const activeCategories = state.consent.categories.length
+		? state.consent.categories
+		: ALL_AI_CATEGORIES;
+	const cacheKey = `${owner}:${kind}:${day}:${state.consent.revision}:${gate.provider}:${model}:${[...activeCategories].sort().join(",")}:${sha(question ?? "")}`;
 	if (!forceRefresh) {
 		const hit = getCached(cacheKey, nowMs);
 		if (hit) return hit;
@@ -267,7 +292,7 @@ async function executeAi(params: {
 		q,
 		owner,
 		requestedTools,
-		state.consent.categories,
+		activeCategories,
 		day,
 		days,
 		now,
@@ -374,6 +399,8 @@ export function generateBriefing(params: {
 	now: Date;
 	timezone: string;
 	forceRefresh?: boolean;
+	overrideProvider?: AiProvider;
+	overrideModel?: string;
 	fetchImpl?: typeof fetch;
 }) {
 	return executeAi({
@@ -398,6 +425,8 @@ export function answerCoachQuestion(params: {
 	days: number;
 	now: Date;
 	timezone: string;
+	overrideProvider?: AiProvider;
+	overrideModel?: string;
 	fetchImpl?: typeof fetch;
 }) {
 	return executeAi({

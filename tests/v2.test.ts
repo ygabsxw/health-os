@@ -7,7 +7,6 @@ import { publicFoods } from "../src/data/foods.ts";
 import type { Database, Query } from "../src/db/connection.ts";
 import { parseMealTranscript } from "../src/engines/nutrition-parser.ts";
 import { parseAppleHealthMetricsXml } from "../src/integrations/apple-xml.ts";
-import { aiConsent } from "../src/server/ai.ts";
 import { appleXmlImport } from "../src/server/apple-import.ts";
 import { dashboard } from "../src/server/dashboard.ts";
 import {
@@ -170,12 +169,13 @@ test("nutritionBarcode and nutritionPhoto enforce auth, consent, redirects and c
 			).status,
 		).toBe(503);
 
-		// 2. Photo gated by consent + nutrition category
+		// 2. Photo works directly when Gemini key is configured, and falls back when unconfigured
 		const sampleBase64 = Buffer.from(
 			"synthetic-jpeg-image-payload-123456",
 		).toString("base64");
+		vi.stubEnv("AI_GEMINI_API_KEY", "");
 		const visionSpy = vi.fn<typeof fetch>();
-		const unconsentedPhoto = await (
+		const unconfiguredPhoto = await (
 			await nutritionPhoto(
 				makeReq("POST", "/api/nutrition/photo", {
 					mimeType: "image/jpeg",
@@ -188,25 +188,13 @@ test("nutritionBarcode and nutritionPhoto enforce auth, consent, redirects and c
 				visionSpy,
 			)
 		).json();
-		expect(unconsentedPhoto).toMatchObject({
+		expect(unconfiguredPhoto).toMatchObject({
 			mode: "unavailable",
-			reason: "consent_disabled",
+			reason: "provider_unconfigured",
 		});
 		expect(visionSpy).not.toHaveBeenCalled();
 
-		await aiConsent(
-			makeReq("POST", "/api/ai/consent", {
-				previous: 0,
-				enabled: true,
-				provider: "gemini",
-				model: "gemini-2.5-flash",
-				categories: ["nutrition"],
-				dailyLimit: 5,
-			}),
-			db,
-			async () => owner,
-			now,
-		);
+		vi.stubEnv("AI_GEMINI_API_KEY", "test-gemini-vision-key");
 
 		const geminiVision = vi.fn<typeof fetch>(async () =>
 			Response.json({

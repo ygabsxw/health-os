@@ -4,7 +4,11 @@ import { configuredProviders } from "../ai/providers.ts";
 import { loadAiState, saveAiConsent } from "../db/ai.ts";
 import type { Database } from "../db/connection.ts";
 import { localDay } from "../engines/contracts.ts";
-import { aiCoachRequest, aiConsentInput } from "../validation/ai.ts";
+import {
+	aiCoachRequest,
+	aiConsentInput,
+	aiProvider,
+} from "../validation/ai.ts";
 import { readBody } from "../validation/batches.ts";
 import { maySave, zone } from "./lab.ts";
 import { HttpError, limiter, trustedRequest } from "./security.ts";
@@ -13,6 +17,8 @@ const reads = limiter(30);
 const writes = limiter(12);
 const briefingQuery = z.strictObject({
 	refresh: z.enum(["1"]).optional(),
+	provider: aiProvider.optional(),
+	model: z.string().trim().min(1).max(80).optional(),
 });
 
 function json(body: object, status = 200) {
@@ -57,6 +63,8 @@ export async function aiBriefing(
 				now,
 				timezone,
 				forceRefresh: parsed.refresh === "1",
+				overrideProvider: parsed.provider,
+				overrideModel: parsed.model,
 				fetchImpl,
 			}),
 		);
@@ -92,6 +100,8 @@ export async function aiCoach(
 				days: input.days,
 				now,
 				timezone,
+				overrideProvider: input.provider,
+				overrideModel: input.model,
 				fetchImpl,
 			}),
 		);
