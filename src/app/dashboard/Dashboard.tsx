@@ -2,9 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { localDay, shift } from "@/engines/contracts";
 import type { Overview } from "@/engines/overview";
+import type { AiResponse } from "@/validation/ai";
 import type { Entry } from "@/validation/checkin";
 import { Checkin, Ratings } from "./Checkin";
 import {
+	BriefingCard,
 	Diary,
 	GarminActivities,
 	GarminReadings,
@@ -33,6 +35,34 @@ const titles = {
 } as const;
 type NavPage = keyof typeof views;
 type Page = keyof typeof titles;
+function demoBriefing(day: string): AiResponse {
+	return {
+		mode: "deterministic",
+		provider: "local",
+		model: "demo-v1",
+		day,
+		summary:
+			"Modo demonstração ativo com série sintética: sono consistente, Strain moderado e check-in pronto para simulação.",
+		facts: [
+			{
+				statement: "Exemplo sintético sem conexão externa ou leitura da conta.",
+				source: "Demonstração local",
+				date: day,
+			},
+		],
+		hypotheses: [
+			{
+				statement:
+					"Consistência de horário tende a sustentar menor dívida de sono ao longo da semana.",
+				basis: "Simulação determinística",
+			},
+		],
+		actions: ["Saia da Demonstração para consultar seu briefing real."],
+		toolsUsed: [],
+		disclaimer:
+			"Dados fictícios para visualização; nenhuma requisição de IA foi feita.",
+	};
+}
 export function Dashboard({ timezone }: { timezone: string }) {
 	const [page, setPage] = useState<Page>("today");
 	const [data, setData] = useState<Overview | null>(null);
@@ -47,7 +77,10 @@ export function Dashboard({ timezone }: { timezone: string }) {
 	const [simulation, setSimulation] = useState<Entry | null>(null);
 	const [syncing, setSyncing] = useState(false);
 	const [syncMessage, setSyncMessage] = useState("");
+	const [briefing, setBriefing] = useState<AiResponse | null>(null);
+	const [briefingBusy, setBriefingBusy] = useState(false);
 	const active = useRef<AbortController | null>(null);
+	const briefingActive = useRef<AbortController | null>(null);
 	const focusTouched = useRef(false);
 	const refresh = useCallback(async (end?: string) => {
 		active.current?.abort();
@@ -95,6 +128,41 @@ export function Dashboard({ timezone }: { timezone: string }) {
 		return () => active.current?.abort();
 	}, [refresh]);
 	const today = data?.today ?? localDay(new Date(), timezone);
+	const loadBriefing = useCallback(
+		async (force = false) => {
+			if (sample) {
+				setBriefing(demoBriefing(today));
+				setBriefingBusy(false);
+				return;
+			}
+			briefingActive.current?.abort();
+			const controller = new AbortController();
+			briefingActive.current = controller;
+			setBriefingBusy(true);
+			try {
+				const response = await fetch(
+					force ? "/api/ai/briefing?refresh=1" : "/api/ai/briefing",
+					{ cache: "no-store", signal: controller.signal },
+				);
+				if (response.status === 401) {
+					window.location.replace("/");
+					return;
+				}
+				if (!response.ok) throw Error();
+				const next: AiResponse = await response.json();
+				if (!controller.signal.aborted) setBriefing(next);
+			} catch {
+				if (!controller.signal.aborted) setBriefing(null);
+			} finally {
+				if (!controller.signal.aborted) setBriefingBusy(false);
+			}
+		},
+		[sample, today],
+	);
+	useEffect(() => {
+		void loadBriefing(false);
+		return () => briefingActive.current?.abort();
+	}, [loadBriefing]);
 	const last = data?.days.at(-1);
 	const dateKey = last?.day ?? today;
 	const pending = sample ? simulation : memory;
@@ -452,6 +520,12 @@ export function Dashboard({ timezone }: { timezone: string }) {
 											</button>
 										</section>
 									</div>
+									<BriefingCard
+										briefing={briefing}
+										busy={briefingBusy}
+										sample={sample}
+										onRefresh={() => void loadBriefing(true)}
+									/>
 									<GarminReadings
 										garmin={row.garmin}
 										batteryFallback={data.battery}

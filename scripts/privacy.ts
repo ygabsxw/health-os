@@ -24,20 +24,21 @@ async function check() {
 	]) {
 		execFileSync("git", ["check-ignore", "-q", path]);
 	}
+	const secretEnvVars = new Set([
+		"NEON_AUTH_COOKIE_SECRET",
+		"DATABASE_URL",
+		"GARMIN_API_KEY",
+		"HEALTH_OWNER_ID",
+		"NEON_AUTH_BASE_URL",
+		"AI_GEMINI_API_KEY",
+		"AI_GROQ_API_KEY",
+		"AI_OPENROUTER_API_KEY",
+		"AI_QWEN_API_KEY",
+	]);
 	const secrets = new Set<string>();
 	for (const [name, value] of Object.entries(process.env)) {
 		if (name.startsWith("NEXT_PUBLIC_")) throw Error();
-		if (
-			value &&
-			[
-				"NEON_AUTH_COOKIE_SECRET",
-				"DATABASE_URL",
-				"GARMIN_API_KEY",
-				"HEALTH_OWNER_ID",
-				"NEON_AUTH_BASE_URL",
-			].includes(name)
-		)
-			secrets.add(value);
+		if (value && secretEnvVars.has(name)) secrets.add(value);
 	}
 	for (const name of await readdir(".")) {
 		if (!/^\.env($|\.)/.test(name)) continue;
@@ -47,16 +48,7 @@ async function check() {
 		const vars = parseEnv(await readFile(name, "utf8"));
 		for (const [k, v] of Object.entries(vars)) {
 			if (k.startsWith("NEXT_PUBLIC_")) throw Error();
-			if (
-				v &&
-				[
-					"NEON_AUTH_COOKIE_SECRET",
-					"DATABASE_URL",
-					"GARMIN_API_KEY",
-					"HEALTH_OWNER_ID",
-					"NEON_AUTH_BASE_URL",
-				].includes(k)
-			) {
+			if (v && secretEnvVars.has(k)) {
 				if (name === ".env.example") throw Error();
 				secrets.add(v);
 			}

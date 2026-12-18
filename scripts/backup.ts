@@ -16,29 +16,33 @@ const tables = [
 	"training_history",
 	"nutrition_history",
 	"diary_entries",
+	"ai_consents",
+	"ai_events",
 ] as const;
 const magic = Buffer.from("HOS1");
 const limit = 64 * 1024 * 1024;
 
 async function availableTables(q: Query) {
 	const [schema] = await q(
-		"SELECT to_regclass('health.algorithm_runs') IS NOT NULL AS lab, to_regclass('health.checkins') IS NOT NULL AS journal, to_regclass('health.workouts') IS NOT NULL AS workouts, to_regclass('health.training_history') IS NOT NULL AS training, to_regclass('health.nutrition_history') IS NOT NULL AS nutrition, to_regclass('health.diary_entries') IS NOT NULL AS diary",
+		"SELECT to_regclass('health.algorithm_runs') IS NOT NULL AS lab, to_regclass('health.checkins') IS NOT NULL AS journal, to_regclass('health.workouts') IS NOT NULL AS workouts, to_regclass('health.training_history') IS NOT NULL AS training, to_regclass('health.nutrition_history') IS NOT NULL AS nutrition, to_regclass('health.diary_entries') IS NOT NULL AS diary, to_regclass('health.ai_consents') IS NOT NULL AND to_regclass('health.ai_events') IS NOT NULL AS ai",
 	);
 	return tables.slice(
 		0,
-		schema?.diary
-			? 11
-			: schema?.nutrition
-				? 10
-				: schema?.training
-					? 9
-					: schema?.workouts
-						? 8
-						: schema?.journal
-							? 7
-							: schema?.lab
-								? 6
-								: 4,
+		schema?.ai
+			? 13
+			: schema?.diary
+				? 11
+				: schema?.nutrition
+					? 10
+					: schema?.training
+						? 9
+						: schema?.workouts
+							? 8
+							: schema?.journal
+								? 7
+								: schema?.lab
+									? 6
+									: 4,
 	);
 }
 async function snapshot(q: Query, owner: string) {
@@ -52,7 +56,9 @@ async function snapshot(q: Query, owner: string) {
 					? "kind,id,revision"
 					: table === "diary_entries"
 						? "day,revision"
-						: "id";
+						: table === "ai_consents"
+							? "revision"
+							: "id";
 		const [result] = await q<{ data: string }>(
 			`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY ${order}),'[]')::text AS data FROM health.${table} t WHERE owner_id=$1`,
 			[owner],
@@ -85,7 +91,9 @@ export async function backup(q: Query, owner: string, key: Buffer) {
 								? 5
 								: entries.length === 10
 									? 6
-									: 7,
+									: entries.length === 11
+										? 7
+										: 8,
 		owner,
 		entries,
 		csv: csv.join("\n"),
@@ -117,6 +125,7 @@ export function decrypt(bytes: Buffer, key: Buffer, owner: string) {
 				z.literal(5),
 				z.literal(6),
 				z.literal(7),
+				z.literal(8),
 			]),
 			owner: z.literal(owner),
 			entries: z
@@ -145,7 +154,9 @@ export function decrypt(bytes: Buffer, key: Buffer, owner: string) {
 							? 9
 							: manifest.version === 6
 								? 10
-								: tables.length)
+								: manifest.version === 7
+									? 11
+									: tables.length)
 	)
 		throw Error("manifest");
 	for (const [i, e] of manifest.entries.entries()) {

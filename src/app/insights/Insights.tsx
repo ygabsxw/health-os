@@ -14,6 +14,7 @@ import {
 	type InsightsReport,
 	type ReportDay,
 } from "@/validation/insights";
+import { CoachPanel } from "./CoachPanel";
 
 const format = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat("pt-BR", {
@@ -156,7 +157,14 @@ export function Insights({ today }: { today: string }) {
 	const [loading, setLoading] = useState(true);
 	const [busy, setBusy] = useState(false);
 	const [notice, setNotice] = useState("");
-	const [tab, setTab] = useState<"diary" | "report" | "patterns">("diary");
+	const [tab, setTab] = useState<"diary" | "report" | "patterns" | "coach">(
+		"diary",
+	);
+	useEffect(() => {
+		if (new URLSearchParams(window.location.search).get("tab") === "coach") {
+			setTab("coach");
+		}
+	}, []);
 	useEffect(() => {
 		const controller = new AbortController();
 		setLoading(true);
@@ -311,47 +319,58 @@ export function Insights({ today }: { today: string }) {
 				>
 					Insights
 				</button>
+				<button
+					type="button"
+					aria-pressed={tab === "coach"}
+					onClick={() => setTab("coach")}
+				>
+					AI Coach
+				</button>
 			</nav>
-			<div className="controls">
-				<label>
-					Último dia do período
-					<input
-						type="date"
-						min="1900-03-01"
-						max={today}
-						value={end}
-						disabled={busy}
-						onChange={(e) => {
-							if (e.target.validity.valid && e.target.value) {
-								setEnd(e.target.value);
-								setSelected(e.target.value);
-							}
-						}}
-					/>
-				</label>
-				<label>
-					Período
-					<select
-						value={days}
-						disabled={busy}
-						onChange={(e) => {
-							setDays(e.target.value === "30" ? 30 : 7);
-							setSelected(end);
-						}}
-					>
-						<option value="7">7 dias</option>
-						<option value="30">30 dias</option>
-					</select>
-				</label>
-			</div>
-			<p role="status">
-				{loading
-					? "Carregando registros…"
-					: notice ||
-						(visible?.canSave
-							? "Diário privado. As anotações são salvas na conta."
-							: "As novas anotações ficam na memória desta aba.")}
-			</p>
+			{tab !== "coach" && (
+				<>
+					<div className="controls">
+						<label>
+							Último dia do período
+							<input
+								type="date"
+								min="1900-03-01"
+								max={today}
+								value={end}
+								disabled={busy}
+								onChange={(e) => {
+									if (e.target.validity.valid && e.target.value) {
+										setEnd(e.target.value);
+										setSelected(e.target.value);
+									}
+								}}
+							/>
+						</label>
+						<label>
+							Período
+							<select
+								value={days}
+								disabled={busy}
+								onChange={(e) => {
+									setDays(e.target.value === "30" ? 30 : 7);
+									setSelected(end);
+								}}
+							>
+								<option value="7">7 dias</option>
+								<option value="30">30 dias</option>
+							</select>
+						</label>
+					</div>
+					<p role="status">
+						{loading
+							? "Carregando registros…"
+							: notice ||
+								(visible?.canSave
+									? "Diário privado. As anotações são salvas na conta."
+									: "As novas anotações ficam na memória desta aba.")}
+					</p>
+				</>
+			)}
 			{tab === "diary" && (
 				<>
 					<div className="controls">
@@ -507,6 +526,7 @@ export function Insights({ today }: { today: string }) {
 					</p>
 				</section>
 			)}
+			{tab === "coach" && <CoachPanel today={today} />}
 		</>
 	);
 }

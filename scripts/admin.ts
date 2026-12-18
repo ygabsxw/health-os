@@ -107,6 +107,14 @@ async function main() {
 			if (!diary.ready)
 				await pool.query(await readFile("migrations/008_diary.sql", "utf8"));
 
+			const {
+				rows: [ai],
+			} = await pool.query(
+				"SELECT to_regclass('health.ai_consents') IS NOT NULL AND to_regclass('health.ai_events') IS NOT NULL AS ready",
+			);
+			if (!ai.ready)
+				await pool.query(await readFile("migrations/009_ai.sql", "utf8"));
+
 			return;
 		}
 		if (command === "configure-app") {

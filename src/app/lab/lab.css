@@ -286,3 +286,56 @@
 	padding-inline: 0.55rem;
 	text-align: left;
 }
+.coach-stack {
+	display: grid;
+	gap: 18px;
+}
+.coach-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+	margin-bottom: 10px;
+}
+.coach-badge {
+	font-size: 0.78rem;
+	font-weight: 600;
+	padding: 4px 10px;
+	border-radius: 999px;
+	border: 1px solid var(--line);
+	color: var(--accent);
+}
+.coach-list {
+	margin: 8px 0 12px 18px;
+	display: grid;
+	gap: 6px;
+}
+.coach-list li {
+	display: grid;
+	gap: 2px;
+}
+.coach-list small {
+	color: var(--muted);
+}
+.coach-prompts {
+	margin: 12px 0;
+	flex-wrap: wrap;
+}
+.coach-categories {
+	display: grid;
+	gap: 8px;
+	margin: 10px 0 16px;
+}
+.coach-check {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 36px;
+	cursor: pointer;
+}
+.lab input.warmup[type="checkbox"] {
+	width: 18px;
+	height: 18px;
+	margin: 0;
+}

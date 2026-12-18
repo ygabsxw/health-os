@@ -820,3 +820,54 @@ button.tile:hover {
 		width: 100%;
 	}
 }
+.briefing {
+	margin-top: 18px;
+	margin-bottom: 18px;
+	display: grid;
+	gap: 12px;
+}
+.briefingHead {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+.briefingBadge {
+	font-size: 0.74rem;
+	font-weight: 600;
+	padding: 3px 9px;
+	border-radius: 999px;
+	border: 1px solid var(--line);
+	background: var(--wash);
+	color: var(--accent);
+}
+.dashboard .briefingSummary {
+	color: var(--ink);
+	font-size: 0.94rem;
+}
+.briefingList {
+	list-style: none;
+	display: grid;
+	gap: 8px;
+}
+.briefingList li {
+	display: flex;
+	justify-content: space-between;
+	gap: 6px 14px;
+	flex-wrap: wrap;
+	padding-block: 6px;
+	border-bottom: 1px solid var(--line);
+	font-size: 0.88rem;
+}
+.briefingNotes,
+.briefingActions {
+	display: grid;
+	gap: 6px;
+}
+.briefingFoot {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}

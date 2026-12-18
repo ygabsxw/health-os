@@ -1,6 +1,18 @@
 # Estado do Health OS
 
-Atualizado em 17/12/2026 · **Fase 7 implementada e validada localmente com dados sintéticos.** O roteiro atual termina na fase 7.
+Atualizado em 18/12/2026 · **Fase 7 implementada. Validação operacional em andamento.** O roteiro atual termina na fase 7.
+
+## Escopo do produto ainda aberto
+
+- **AI Coach e briefing com IA** implementados na camada determinística e opcional externa (gateway server-only com adapters Gemini, Groq, OpenRouter, Qwen e Ollama local, 5 ferramentas tipadas somente leitura, consentimento granular revogável em `migrations/009_ai.sql`, auditoria sem prompts em `health.ai_events`, cota diária, circuit breaker, backup v8 e UI em `Hoje` + `Diário e insights → AI Coach`). Operando com zero egress por padrão até autorização e migração `009_ai.sql` aplicadas em produção.
+- **Nutrição multimodal** prevista em Produto ainda não tem fluxos de sugestão por foto, voz e código de barras. O fluxo manual e a confirmação de porções estão implementados.
+- **Configurações pessoais** têm controles distribuídos pelas telas e scripts administrativos. Falta a área dedicada prevista em Produto para reunir perfil, fontes, privacidade, tokens, exportação, unidades e metas.
+- **Integrações** concluíram a validação ponta a ponta dos atalhos no iPhone (6 métricas + replay idempotente) e da sincronização automática Garmin no Worker. A importação XML existente cobre atividades. O histórico integral de métricas do Apple Saúde ainda não tem fluxo de importação em lote.
+
+## Revisão de 18/12/2026
+
+- Consulta somente leitura ao Neon (`health_app` com RLS) confirmou: **Apple Saúde** com 16 envios `done` (49 registros aceitos e 197 duplicatas idempotentes, último `0/20`, cobrindo `heartRate`, `restingHeartRate`, `hrvSDNN`, `steps`, `activeEnergy` e `spo2`); **Garmin** com 6 execuções `done` (incluindo o Cron Trigger em `18/12 15:23 UTC`, 51 aceitos, 27 duplicatas), sono de `11/12` a `18/12`, `Strain` calculado em `15/12` (`18.5`), `16/12` (`12.0`) e `17/12` (`20.4` com série de FC do `.FIT` de 1.086 pontos em Futebol). **Recuperação** segue em `"Base de HRV em formação"` porque o Neon tem 2 dias de `hrv` Garmin (`17/12` e `18/12`), aguardando o 3º dia ou execução de **Importar últimos 7 dias / 30 dias** em **Fontes**.
+- Ajustes técnicos concluídos: `package-lock.json` alinhado com `@garmin/fitsdk` em `dependencies` e formatação/imports de `vite.config.ts` corrigidos. Após os ajustes, passaram `npm run lint` (132 arquivos, 0 erros), `npx next typegen && npm run typecheck`, `npm run build` (com checagens de privacidade), `npm run build:vinext` (com permissão de porta local) e `npm test` (11 arquivos, 67/67 testes, com permissão de porta local). A suíte `e2e` de navegador não foi executada nesta revisão.
 
 ## Preparação para hospedagem e ingestão
 

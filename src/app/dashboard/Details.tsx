@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { GarminActivitySummary, GarminDaySummary } from "@/db/records";
 import type { Daily, Overview } from "@/engines/overview";
+import type { AiResponse } from "@/validation/ai";
 import { Ratings } from "./Checkin";
 import {
 	clock,
@@ -629,6 +630,92 @@ export function Sources({
 				Com o site disponível por HTTPS, abra no Safari e escolha Compartilhar →
 				Adicionar à Tela de Início. Os dados privados exigem conexão.
 			</p>
+		</section>
+	);
+}
+
+export function BriefingCard({
+	briefing,
+	busy,
+	sample,
+	onRefresh,
+}: {
+	briefing: AiResponse | null;
+	busy: boolean;
+	sample: boolean;
+	onRefresh: () => void;
+}) {
+	return (
+		<section className="tile briefing">
+			<div className="bar">
+				<div className="briefingHead">
+					<h2>Briefing diário</h2>
+					{briefing && (
+						<span className="briefingBadge">
+							{sample
+								? "Demonstração"
+								: briefing.mode === "ai"
+									? `IA · ${briefing.provider}`
+									: "Determinístico"}
+						</span>
+					)}
+				</div>
+				{!sample && (
+					<button
+						type="button"
+						className="textBtn"
+						disabled={busy}
+						onClick={onRefresh}
+					>
+						<Icon name="sync" size={16} />
+						{busy ? "Atualizando…" : "Atualizar"}
+					</button>
+				)}
+			</div>
+			{busy && !briefing ? (
+				<p>Preparando resumo do dia…</p>
+			) : !briefing ? (
+				<p>Briefing indisponível no momento.</p>
+			) : (
+				<>
+					<p className="briefingSummary">{briefing.summary}</p>
+					{briefing.facts.length > 0 && (
+						<ul className="briefingList">
+							{briefing.facts.slice(0, 4).map((fact) => (
+								<li key={`${fact.date}-${fact.source}-${fact.statement}`}>
+									<span>{fact.statement}</span>
+									<small>
+										{fact.source} · {fact.date}
+									</small>
+								</li>
+							))}
+						</ul>
+					)}
+					{briefing.hypotheses.length > 0 && (
+						<div className="briefingNotes">
+							{briefing.hypotheses.slice(0, 2).map((item) => (
+								<p key={`${item.basis}-${item.statement}`}>
+									<strong>Hipótese:</strong> {item.statement}{" "}
+									<small>({item.basis})</small>
+								</p>
+							))}
+						</div>
+					)}
+					{briefing.actions.length > 0 && (
+						<div className="briefingActions">
+							{briefing.actions.slice(0, 3).map((action) => (
+								<p key={action}>→ {action}</p>
+							))}
+						</div>
+					)}
+					<div className="briefingFoot">
+						<small>{briefing.disclaimer}</small>
+						<a className="textBtn" href="/insights?tab=coach">
+							Abrir AI Coach <Icon name="arrow" size={16} />
+						</a>
+					</div>
+				</>
+			)}
 		</section>
 	);
 }

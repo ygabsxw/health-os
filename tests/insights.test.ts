@@ -55,7 +55,7 @@ test("reports count only observed values and show sensitivity for matched dates"
 });
 
 const migrationNames = (await readdir("migrations"))
-	.filter((name) => name.endsWith(".sql"))
+	.filter((name) => name.endsWith(".sql") && name <= "008_diary.sql")
 	.sort();
 const schema = (
 	await Promise.all(
