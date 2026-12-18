@@ -7,7 +7,7 @@ import {
 } from "../validation/training.ts";
 import type { Workout } from "../validation/workouts.ts";
 import type { Query } from "./connection.ts";
-import { canonical } from "./records.ts";
+import { canonical, garminActivityLabel } from "./records.ts";
 
 type Entry = {
 	category: Command["category"];
@@ -37,12 +37,29 @@ async function garmin(q: Query) {
 				record.activityId <= 0
 			)
 				continue;
+			const obj = record as Record<string, unknown>;
+			const avgHr =
+				typeof obj.averageHR === "number" &&
+				Number.isFinite(obj.averageHR) &&
+				obj.averageHR > 0 &&
+				obj.averageHR <= 300
+					? obj.averageHR
+					: undefined;
+			const distanceM =
+				typeof obj.distance === "number" &&
+				Number.isFinite(obj.distance) &&
+				obj.distance >= 0 &&
+				obj.distance <= 1e7
+					? obj.distance
+					: undefined;
 			const result = imported.safeParse({
 				source: "garmin",
 				key: String(record.activityId),
 				day: row.day,
 				seconds: record.duration,
-				label: "Atividade Garmin",
+				label: garminActivityLabel(obj),
+				...(avgHr !== undefined ? { avgHr } : {}),
+				...(distanceM !== undefined ? { distanceM } : {}),
 			});
 			if (result.success && !found.has(importKey(result.data)))
 				found.set(importKey(result.data), result.data);

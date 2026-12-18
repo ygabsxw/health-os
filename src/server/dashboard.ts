@@ -2,7 +2,7 @@ import { z } from "zod";
 import { record } from "../db/checkins.ts";
 import type { Database } from "../db/connection.ts";
 import { compute, selection } from "../db/lab.ts";
-import { battery, status } from "../db/records.ts";
+import { battery, garminDaily, status } from "../db/records.ts";
 import { defaults, localDay, shift } from "../engines/contracts.ts";
 import { type Overview, summarize } from "../engines/overview.ts";
 import { readBody } from "../validation/batches.ts";
@@ -47,18 +47,12 @@ export async function dashboard(
 		const end = range.parse(Object.fromEntries(url.searchParams)).end ?? today;
 		if (end > today || end < "1900-02-01") throw new HttpError(400);
 		const data = await db<Overview>(owner, async (q) => {
+			const from = shift(end, -29);
 			const { models } = await selection(q);
-			const { results, checkins } = await compute(
-				q,
-				owner,
-				shift(end, -29),
-				end,
-				at,
-				timezone,
-				defaults,
-				true,
-				true,
-			);
+			const [{ results, checkins }, garminByDay] = await Promise.all([
+				compute(q, owner, from, end, at, timezone, defaults, true, true),
+				garminDaily(q, from, end, at),
+			]);
 			const days = results.map((r) => {
 				const item = checkins?.find((s) => s.day === r.day);
 				return summarize(
@@ -74,6 +68,7 @@ export async function dashboard(
 								soreness: item.soreness,
 							})
 						: null,
+					garminByDay.get(r.day) ?? null,
 				);
 			});
 			return {

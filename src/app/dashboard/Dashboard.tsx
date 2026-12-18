@@ -4,9 +4,20 @@ import { localDay, shift } from "@/engines/contracts";
 import type { Overview } from "@/engines/overview";
 import type { Entry } from "@/validation/checkin";
 import { Checkin, Ratings } from "./Checkin";
-import { Diary, History, Night, Sources, Summary, Week } from "./Details";
+import {
+	Diary,
+	GarminActivities,
+	GarminReadings,
+	History,
+	Night,
+	RecoveryDetail,
+	Sources,
+	StrainDetail,
+	Summary,
+	Week,
+} from "./Details";
 import { example } from "./example";
-import { clock, date, format, Icon, type Indicator } from "./ui";
+import { clock, date, Icon, type Indicator } from "./ui";
 
 const views = {
 	today: "Hoje",
@@ -14,8 +25,14 @@ const views = {
 	check: "Check-in",
 	calendar: "Histórico",
 	sync: "Fontes",
-};
-type Page = keyof typeof views;
+} as const;
+const titles = {
+	...views,
+	recovery: "Recuperação",
+	strain: "Strain",
+} as const;
+type NavPage = keyof typeof views;
+type Page = keyof typeof titles;
 export function Dashboard({ timezone }: { timezone: string }) {
 	const [page, setPage] = useState<Page>("today");
 	const [data, setData] = useState<Overview | null>(null);
@@ -126,12 +143,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 		else setData(example(today, today, null));
 	}
 	function view(k: Indicator) {
-		if (k === "sleep") navigate("sleep", dateKey);
-		else {
-			focusTouched.current = true;
-			setFocus(k);
-			document.querySelector("#week")?.scrollIntoView({ block: "nearest" });
-		}
+		navigate(k, dateKey);
 	}
 	async function syncGarmin(days: 2 | 7) {
 		if (syncing || sample) return;
@@ -202,7 +214,11 @@ export function Dashboard({ timezone }: { timezone: string }) {
 			s.state === "failed" ||
 			Date.parse(data.at) - Date.parse(s.updated) > 36 * 3600000,
 	);
-	const historical = page === "sleep" || page === "calendar";
+	const historical =
+		page === "sleep" ||
+		page === "calendar" ||
+		page === "recovery" ||
+		page === "strain";
 	return (
 		<main className={`dashboard ${light ? "daylight" : ""}`}>
 			<aside className="rail">
@@ -211,7 +227,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 					Health OS
 				</div>
 				<nav aria-label="Principal">
-					{(Object.keys(views) as Page[]).map((key) => (
+					{(Object.keys(views) as NavPage[]).map((key) => (
 						<button
 							type="button"
 							key={key}
@@ -289,7 +305,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 				<div className="heading">
 					<div>
 						<h1>
-							{page === "calendar" && detail ? "Resumo do dia" : views[page]}
+							{page === "calendar" && detail ? "Resumo do dia" : titles[page]}
 						</h1>
 						<p>
 							{date(historical ? dateKey : today, {
@@ -401,17 +417,11 @@ export function Dashboard({ timezone }: { timezone: string }) {
 											</button>
 										</section>
 									</div>
-									{data.battery &&
-										(data.battery.charged !== null ||
-											data.battery.drained !== null) && (
-											<section className="tile battery">
-												<h2>Body Battery · Garmin</h2>
-												<p>
-													Carga {format(data.battery.charged, " pts")} · Consumo{" "}
-													{format(data.battery.drained, " pts")}
-												</p>
-											</section>
-										)}
+									<GarminReadings
+										garmin={row.garmin}
+										batteryFallback={data.battery}
+									/>
+									<GarminActivities activities={row.garmin?.activities ?? []} />
 									<button
 										className="tile sourceLink"
 										type="button"
@@ -433,6 +443,40 @@ export function Dashboard({ timezone }: { timezone: string }) {
 								</>
 							)}
 							{page === "sleep" && <Night row={row} zone={data.zone} />}
+							{page === "recovery" && (
+								<>
+									<button
+										className="textBtn back"
+										type="button"
+										onClick={() => navigate("today", today)}
+									>
+										<Icon name="left" /> Voltar para Hoje
+									</button>
+									<RecoveryDetail
+										row={row}
+										models={data.models}
+										today={today}
+										batteryFallback={data.battery}
+										openCheckin={() => navigate("check")}
+										openSources={() => navigate("sync")}
+									/>
+								</>
+							)}
+							{page === "strain" && (
+								<>
+									<button
+										className="textBtn back"
+										type="button"
+										onClick={() => navigate("today", today)}
+									>
+										<Icon name="left" /> Voltar para Hoje
+									</button>
+									<StrainDetail
+										row={row}
+										openSources={() => navigate("sync")}
+									/>
+								</>
+							)}
 							{page === "calendar" &&
 								(detail ? (
 									<>

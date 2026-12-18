@@ -206,7 +206,21 @@ test("reconciles and unlinks each source without duplicating the manual workout,
 				"INSERT INTO health.sync_jobs(owner_id,id,provider,batch_id,digest,state,accepted,duplicates) VALUES($1,$2,'garmin','synthetic-training',$3,'done',1,0)",
 				[owner, job, "1".repeat(64)],
 			);
-			for (const day of ["2026-01-01", "2026-01-02"]) {
+			for (const [idx, [day, payload]] of [
+				["2026-01-01", [{ activityId: 42, duration: 3300 }]],
+				[
+					"2026-01-02",
+					[
+						{
+							activityId: 43,
+							activityName: "Jiu-Jitsu No-Gi",
+							duration: 3600,
+							averageHR: 148,
+							distance: 0,
+						},
+					],
+				],
+			].entries()) {
 				await q(
 					"INSERT INTO health.raw_records(owner_id,id,job_id,source,kind,external_id,revision,digest,payload) VALUES($1,$2,$3,'garmin','activities',$4,1,$5,$6)",
 					[
@@ -214,8 +228,8 @@ test("reconciles and unlinks each source without duplicating the manual workout,
 						randomUUID(),
 						job,
 						day,
-						"2".repeat(64),
-						JSON.stringify([{ activityId: 42, duration: 3300 }]),
+						String(idx + 2).repeat(64),
+						JSON.stringify(payload),
 					],
 				);
 			}
@@ -224,7 +238,23 @@ test("reconciles and unlinks each source without duplicating the manual workout,
 		expect((await request("PATCH", garmin)).status).toBe(200);
 		const list = await (await request("GET")).json();
 		expect(list.items).toEqual([edited]);
-		expect(list.imports).toHaveLength(3);
+		expect(list.imports).toHaveLength(4);
+		expect(list.imports).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					source: "garmin",
+					key: "42",
+					label: "Atividade Garmin",
+				}),
+				expect.objectContaining({
+					source: "garmin",
+					key: "43",
+					label: "Jiu-Jitsu No-Gi",
+					avgHr: 148,
+					distanceM: 0,
+				}),
+			]),
+		);
 		expect(list.links["garmin:42"]).toBe(sample.id);
 		expect(list.templates[0].name).toBe("Treino A");
 		expect(list.links["apple:test-session"]).toBe(sample.id);

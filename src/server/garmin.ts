@@ -17,6 +17,7 @@ export const GARMIN_AUTO_ENDPOINTS = [
 	"summary",
 	"battery",
 	"activities",
+	"hrv",
 ] as const;
 
 export function isGarminConfigured() {

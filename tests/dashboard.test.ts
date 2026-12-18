@@ -237,3 +237,95 @@ test("dashboard shows retroactively synced past sleep and exposes Garmin sync fl
 	expect(enabledOverview.garminEnabled).toBe(true);
 	expect(enabledOverview.autoSync).toBe(true);
 });
+test("dashboard surfaces Garmin daily readings and activities without leaking raw payloads", async () => {
+	const id = randomUUID(),
+		job = randomUUID();
+	await db(id, async (q) => {
+		await q(
+			"INSERT INTO health.sync_jobs(owner_id,id,provider,batch_id,digest,state,accepted,duplicates) VALUES ($1,$2,'garmin','readings',$3,'done',5,0)",
+			[id, job, "5".repeat(64)],
+		);
+		const records: [string, unknown][] = [
+			[
+				"sleep",
+				{
+					sleepTimeSeconds: 25200,
+					averageRespirationValue: 14.5,
+					averageSpO2Value: 97,
+					privateSecret: "garmin-leak",
+				},
+			],
+			[
+				"summary",
+				{
+					restingHeartRate: 53,
+					averageStressLevel: 24,
+					avgWakingRespirationValue: 16,
+					privateSecret: "garmin-leak",
+				},
+			],
+			["battery", [{ charged: 55, drained: 28 }]],
+			[
+				"hrv",
+				{
+					hrvSummary: { lastNightAvg: 66, lastNight5MinHigh: 88 },
+					privateSecret: "garmin-leak",
+				},
+			],
+			[
+				"activities",
+				[
+					{
+						activityId: 99,
+						activityName: "Corrida Noturna",
+						duration: 2400,
+						distance: 6200,
+						averageHR: 152,
+						calories: 480,
+						privateSecret: "garmin-leak",
+					},
+				],
+			],
+		];
+		for (const [idx, [kind, payload]] of records.entries()) {
+			await q(
+				"INSERT INTO health.raw_records(owner_id,id,job_id,source,kind,external_id,revision,digest,payload) VALUES($1,$2,$3,'garmin',$4,$5,1,$6,$7)",
+				[
+					id,
+					randomUUID(),
+					job,
+					kind,
+					day,
+					String.fromCharCode(97 + idx).repeat(64),
+					JSON.stringify(payload),
+				],
+			);
+		}
+	});
+	const res = await request(undefined, origin, id);
+	expect(res.status).toBe(200);
+	const overview = await res.json();
+	expect(JSON.stringify(overview)).not.toContain("garmin-leak");
+	const todayRow = overview.days.at(-1);
+	expect(todayRow.recovery.value).toBeNull();
+	expect(todayRow.garmin).toEqual({
+		restingHeartRate: 53,
+		hrvAvg: 66,
+		hrvHigh: 88,
+		stressAvg: 24,
+		spo2Avg: 97,
+		respirationAvg: 14.5,
+		batteryCharged: 55,
+		batteryDrained: 28,
+		activities: [
+			{
+				id: "99",
+				name: "Corrida Noturna",
+				durationSec: 2400,
+				distanceM: 6200,
+				avgHr: 152,
+				calories: 480,
+			},
+		],
+	});
+});

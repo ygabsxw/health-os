@@ -538,6 +538,38 @@ export function Training({ timezone }: { timezone: string }) {
 				reuse={reuse}
 				timezone={timezone}
 			/>
+			{extras.imports.some((item) => item.source === "garmin") && (
+				<section>
+					<h2>Atividades sincronizadas da Garmin</h2>
+					<ul>
+						{extras.imports
+							.filter((item) => item.source === "garmin")
+							.slice(0, 60)
+							.map((item) => {
+								const key = `${item.source}:${item.key}`;
+								const linked = extras.links[key];
+								const parts = [
+									item.day,
+									`${(item.seconds / 60).toFixed(1)} min`,
+								];
+								if (item.avgHr !== undefined)
+									parts.push(`FC média ${Math.round(item.avgHr)} bpm`);
+								if (item.distanceM !== undefined && item.distanceM > 0)
+									parts.push(`${(item.distanceM / 1000).toFixed(2)} km`);
+								if (linked) parts.push("Vinculada");
+								return (
+									<li key={key}>
+										<strong>{item.label}</strong> · {parts.join(" · ")}
+									</li>
+								);
+							})}
+					</ul>
+					<p>
+						Para vincular uma atividade Garmin a uma sessão manual, abra
+						Reconciliar com Garmin e Apple Saúde acima.
+					</p>
+				</section>
+			)}
 			<section>
 				<h2>Sessões recentes</h2>
 				{!records.length && <p>Nenhum treino registrado.</p>}

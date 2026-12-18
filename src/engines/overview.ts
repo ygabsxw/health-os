@@ -1,4 +1,4 @@
-import type { Status } from "../db/records.ts";
+import type { GarminDaySummary, Status } from "../db/records.ts";
 import type { Entry } from "../validation/checkin.ts";
 import type { Selection } from "./contracts.ts";
 import type { Result } from "./daily.ts";
@@ -7,6 +7,7 @@ export function summarize(
 	row: Omit<Result, "inputs">,
 	models: Selection,
 	checkin: Entry | null,
+	garmin: GarminDaySummary | null = null,
 ) {
 	const { day, recovery, sleep, load } = row;
 	const cardio = load[models.load];
@@ -14,6 +15,7 @@ export function summarize(
 	return {
 		day,
 		checkin,
+		garmin,
 		recovery: recovery[models.recovery],
 		load: cardio,
 		strain: cardio.strain,

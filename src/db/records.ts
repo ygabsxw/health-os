@@ -114,6 +114,171 @@ export function status(q: Query) {
  FROM health.sync_jobs ORDER BY provider,created_at DESC`);
 }
 
+const bounded = (v: unknown, min: number, max: number) =>
+	typeof v === "number" && Number.isFinite(v) && v >= min && v <= max
+		? v
+		: null;
+
+const asRecord = (v: unknown): Record<string, unknown> | null =>
+	v && typeof v === "object" && !Array.isArray(v)
+		? (v as Record<string, unknown>)
+		: null;
+
+function cleanLabel(v: unknown) {
+	if (typeof v !== "string") return "";
+	return v
+		.replace(/\p{C}+/gu, " ")
+		.replace(/\s+/g, " ")
+		.trim()
+		.slice(0, 80);
+}
+
+export function garminActivityLabel(record: Record<string, unknown>) {
+	const name = cleanLabel(record.activityName);
+	if (name) return name;
+	const kind = asRecord(record.activityType);
+	const rawType =
+		typeof kind?.typeKey === "string" ? kind.typeKey.replaceAll("_", " ") : "";
+	return cleanLabel(rawType) || "Atividade Garmin";
+}
+
+export type GarminActivitySummary = {
+	id: string;
+	name: string;
+	durationSec: number;
+	distanceM: number | null;
+	avgHr: number | null;
+	calories: number | null;
+};
+
+export type GarminDaySummary = {
+	restingHeartRate: number | null;
+	hrvAvg: number | null;
+	hrvHigh: number | null;
+	stressAvg: number | null;
+	spo2Avg: number | null;
+	respirationAvg: number | null;
+	batteryCharged: number | null;
+	batteryDrained: number | null;
+	activities: GarminActivitySummary[];
+};
+
+export async function garminDaily(
+	q: Query,
+	from: string,
+	to: string,
+	asOf: string,
+): Promise<Map<string, GarminDaySummary>> {
+	const rows = await q<{ kind: string; day: string; payload: unknown }>(
+		`SELECT DISTINCT ON (kind, external_id) kind, external_id AS day, payload
+ FROM health.raw_records
+ WHERE source='garmin'
+  AND kind IN ('sleep','summary','battery','hrv','activities')
+  AND external_id BETWEEN $1 AND $2
+  AND created_at<=$3::timestamptz
+ ORDER BY kind, external_id, revision DESC`,
+		[from, to, asOf],
+	);
+	const byDay = new Map<string, GarminDaySummary>();
+	const ensure = (day: string): GarminDaySummary => {
+		let item = byDay.get(day);
+		if (!item) {
+			item = {
+				restingHeartRate: null,
+				hrvAvg: null,
+				hrvHigh: null,
+				stressAvg: null,
+				spo2Avg: null,
+				respirationAvg: null,
+				batteryCharged: null,
+				batteryDrained: null,
+				activities: [],
+			};
+			byDay.set(day, item);
+		}
+		return item;
+	};
+
+	for (const row of rows) {
+		if (row.kind === "sleep") {
+			const obj = asRecord(row.payload);
+			if (!obj) continue;
+			const resp = bounded(obj.averageRespirationValue, 1e-6, 150);
+			const spo2 = bounded(obj.averageSpO2Value, 50, 100);
+			if (resp !== null || spo2 !== null) {
+				const entry = ensure(row.day);
+				if (resp !== null) entry.respirationAvg = resp;
+				if (spo2 !== null) entry.spo2Avg = spo2;
+			}
+		} else if (row.kind === "summary") {
+			const obj = asRecord(row.payload);
+			if (!obj) continue;
+			const rhr = bounded(obj.restingHeartRate, 1e-6, 300);
+			const stress = bounded(obj.averageStressLevel, 0, 100);
+			const wakingResp = bounded(obj.avgWakingRespirationValue, 1e-6, 150);
+			if (rhr !== null || stress !== null || wakingResp !== null) {
+				const entry = ensure(row.day);
+				if (rhr !== null) entry.restingHeartRate = rhr;
+				if (stress !== null) entry.stressAvg = stress;
+				if (wakingResp !== null && entry.respirationAvg === null)
+					entry.respirationAvg = wakingResp;
+			}
+		} else if (row.kind === "battery") {
+			const item = Array.isArray(row.payload)
+				? row.payload.length === 1
+					? row.payload[0]
+					: null
+				: row.payload;
+			const obj = asRecord(item);
+			if (!obj) continue;
+			const charged = bounded(obj.charged, 0, 100);
+			const drained = bounded(obj.drained, 0, 100);
+			if (charged !== null || drained !== null) {
+				const entry = ensure(row.day);
+				entry.batteryCharged = charged;
+				entry.batteryDrained = drained;
+			}
+		} else if (row.kind === "hrv") {
+			const hrvSummary = asRecord(asRecord(row.payload)?.hrvSummary);
+			if (!hrvSummary) continue;
+			const avg = bounded(hrvSummary.lastNightAvg, 1e-6, 1000);
+			const high = bounded(hrvSummary.lastNight5MinHigh, 1e-6, 1000);
+			if (avg !== null || high !== null) {
+				const entry = ensure(row.day);
+				entry.hrvAvg = avg;
+				entry.hrvHigh = high;
+			}
+		} else if (row.kind === "activities") {
+			const list = Array.isArray(row.payload) ? row.payload : [row.payload];
+			const seen = new Set<string>();
+			for (const rawItem of list) {
+				const obj = asRecord(rawItem);
+				if (
+					!obj ||
+					typeof obj.activityId !== "number" ||
+					!Number.isSafeInteger(obj.activityId) ||
+					obj.activityId <= 0
+				)
+					continue;
+				const durationSec = bounded(obj.duration, 1e-6, 86400);
+				if (durationSec === null) continue;
+				const id = String(obj.activityId);
+				if (seen.has(id)) continue;
+				seen.add(id);
+				ensure(row.day).activities.push({
+					id,
+					name: garminActivityLabel(obj),
+					durationSec,
+					distanceM: bounded(obj.distance, 0, 1e7),
+					avgHr: bounded(obj.averageHR, 1e-6, 300),
+					calories: bounded(obj.calories, 0, 50000),
+				});
+			}
+		}
+	}
+	return byDay;
+}
+
 // Only daily deltas are confirmed. Do not infer a current level from them.
 export async function battery(q: Query, day: string, asOf: string) {
 	const [row] = await q(
@@ -126,7 +291,8 @@ export async function battery(q: Query, day: string, asOf: string) {
  SELECT summary->'charged' AS charged,summary->'drained' AS drained FROM latest`,
 		[day, asOf],
 	);
-	const points = (v: unknown) =>
-		typeof v === "number" && v >= 0 && v <= 100 ? v : null;
-	return { charged: points(row?.charged), drained: points(row?.drained) };
+	return {
+		charged: bounded(row?.charged, 0, 100),
+		drained: bounded(row?.drained, 0, 100),
+	};
 }

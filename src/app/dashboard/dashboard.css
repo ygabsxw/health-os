@@ -130,7 +130,9 @@
 .sourceLink,
 .ratings > div,
 .night :where(dl) > div,
-.night dt {
+.readings :where(dl) > div,
+.night dt,
+.readings dt {
 	display: flex;
 	align-items: center;
 	gap: 10px;
@@ -442,21 +444,61 @@ button.tile:hover {
 	overflow: hidden;
 }
 .night dl,
+.readings dl,
 .ratings {
 	margin: 15px 0;
 }
 .ratings > div,
-.night :where(dl) > div {
+.night :where(dl) > div,
+.readings :where(dl) > div {
 	padding: 8px 0;
 	font-size: 0.94rem;
 	font-weight: 560;
 }
-.night :where(dl) > div {
+.night :where(dl) > div,
+.readings :where(dl) > div {
 	border-bottom: 1px solid var(--line);
 	padding: 14px 0;
+	justify-content: space-between;
+	flex-wrap: wrap;
 }
-.night dd {
+.night dd,
+.readings dd {
 	white-space: nowrap;
+}
+.detailStack {
+	display: grid;
+	gap: 18px;
+}
+.readings,
+.activities {
+	margin-top: 18px;
+	margin-bottom: 18px;
+}
+.detailStack .readings,
+.detailStack .activities {
+	margin-top: 0;
+	margin-bottom: 0;
+}
+.activityList {
+	list-style: none;
+	display: grid;
+	gap: 10px;
+}
+.activityList li {
+	display: flex;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--line);
+}
+.activityTitle {
+	font-weight: 580;
+}
+.activityMeta {
+	color: var(--muted);
+	font-size: 0.9rem;
 }
 .dashboard dt {
 	font-weight: 450;

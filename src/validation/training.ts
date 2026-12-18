@@ -9,6 +9,8 @@ export const imported = z.strictObject({
 	seconds: z.number().positive().max(86400),
 	label: z.string().trim().max(100),
 	kind: z.enum(["strength", "jiu"]).optional(),
+	avgHr: z.number().positive().max(300).optional(),
+	distanceM: z.number().nonnegative().max(1e7).optional(),
 });
 export type Imported = z.infer<typeof imported>;
 export const command = z.discriminatedUnion("category", [

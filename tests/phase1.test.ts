@@ -368,21 +368,27 @@ test("Garmin batch sync reuses token, deduplicates and stops on 429 cooldown", a
 		.mockResolvedValueOnce(Response.json({ restingHeartRate: 52 }))
 		.mockResolvedValueOnce(new Response(null, { status: 204 }))
 		.mockResolvedValueOnce(Response.json([]))
+		.mockResolvedValueOnce(
+			Response.json({
+				hrvSummary: { lastNightAvg: 64, lastNight5MinHigh: 82 },
+			}),
+		)
 		.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 24000 }))
 		.mockResolvedValueOnce(Response.json({ restingHeartRate: 53 }))
 		.mockResolvedValueOnce(Response.json([{ charged: 60, drained: 40 }]))
-		.mockResolvedValueOnce(Response.json([]));
+		.mockResolvedValueOnce(Response.json([]))
+		.mockResolvedValueOnce(new Response(null, { status: 204 }));
 	const first = await syncGarminBatch(db, owner, { days: 2, trigger: "cron" });
 	expect(first).toMatchObject({
 		status: 200,
-		accepted: 7,
+		accepted: 8,
 		duplicates: 0,
-		empty: 1,
+		empty: 2,
 		failed: 0,
 		days: 2,
-		endpoints: 4,
+		endpoints: 5,
 	});
-	expect(fetchMock).toHaveBeenCalledTimes(9);
+	expect(fetchMock).toHaveBeenCalledTimes(11);
 
 	fetchMock.mockClear();
 	fetchMock
@@ -391,16 +397,22 @@ test("Garmin batch sync reuses token, deduplicates and stops on 429 cooldown", a
 		.mockResolvedValueOnce(Response.json({ restingHeartRate: 52 }))
 		.mockResolvedValueOnce(new Response(null, { status: 204 }))
 		.mockResolvedValueOnce(Response.json([]))
+		.mockResolvedValueOnce(
+			Response.json({
+				hrvSummary: { lastNightAvg: 64, lastNight5MinHigh: 82 },
+			}),
+		)
 		.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 24000 }))
 		.mockResolvedValueOnce(Response.json({ restingHeartRate: 53 }))
 		.mockResolvedValueOnce(Response.json([{ charged: 60, drained: 40 }]))
-		.mockResolvedValueOnce(Response.json([]));
+		.mockResolvedValueOnce(Response.json([]))
+		.mockResolvedValueOnce(new Response(null, { status: 204 }));
 	const second = await syncGarminBatch(db, owner, { days: 2, trigger: "cron" });
 	expect(second).toMatchObject({
 		status: 200,
 		accepted: 0,
-		duplicates: 7,
-		empty: 1,
+		duplicates: 8,
+		empty: 2,
 		failed: 0,
 	});
 
@@ -477,12 +489,12 @@ test("UI sync endpoint and scheduled cron handler enforce auth, origin and confi
 	expect(await uiRes.json()).toMatchObject({
 		accepted: 0,
 		duplicates: 0,
-		empty: 4,
+		empty: 5,
 		failed: 0,
 		days: 1,
-		endpoints: 4,
+		endpoints: 5,
 	});
-	expect(fetchMock).toHaveBeenCalledTimes(5);
+	expect(fetchMock).toHaveBeenCalledTimes(6);
 	fetchMock
 		.mockResolvedValueOnce(new Response("test.token.cron"))
 		.mockResolvedValue(new Response(null, { status: 204 }));

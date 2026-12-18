@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { GarminActivitySummary, GarminDaySummary } from "@/db/records";
 import type { Daily, Overview } from "@/engines/overview";
 import { Ratings } from "./Checkin";
 import {
@@ -15,6 +16,18 @@ import {
 } from "./ui";
 
 type Open = (day: string) => void;
+function recoveryReason(row: Daily) {
+	const first = row.recovery.reasons[0] ?? "Referência pendente.";
+	return row.garmin?.restingHeartRate != null
+		? `FC repouso ${format(row.garmin.restingHeartRate, " bpm")} · ${first}`
+		: first;
+}
+function strainReason(row: Daily) {
+	const count = row.garmin?.activities.length ?? 0;
+	return count > 0
+		? `${count} atividade(s) Garmin · sem série de FC.`
+		: (row.load.reasons[0] ?? "Referência pendente.");
+}
 export function Summary({
 	row,
 	models,
@@ -52,6 +65,12 @@ export function Summary({
 		<section className="metrics" aria-label="Indicadores do dia">
 			{items.map(({ key, icon, report, sub, extra }) => {
 				const value = read(row, key);
+				const fallback =
+					key === "recovery"
+						? recoveryReason(row)
+						: key === "strain"
+							? strainReason(row)
+							: (report.reasons[0] ?? "Referência pendente.");
 				return (
 					<button
 						type="button"
@@ -70,9 +89,7 @@ export function Summary({
 							unit={key === "strain" ? "/21" : key === "sleep" ? "%" : " pts"}
 						/>
 						<span className="metricDesc">
-							{value === null
-								? (report.reasons[0] ?? "Referência pendente.")
-								: `${sub}${extra}`}
+							{value === null ? fallback : `${sub}${extra}`}
 						</span>
 						<span className="coverage">
 							{format(report.coverage * 100, "%")} de cobertura ·{" "}
@@ -252,6 +269,222 @@ export function History({ days, open }: { days: Daily[]; open: Open }) {
 		</section>
 	);
 }
+export function GarminReadings({
+	garmin,
+	batteryFallback,
+}: {
+	garmin: GarminDaySummary | null;
+	batteryFallback?: Overview["battery"];
+}) {
+	const charged = garmin?.batteryCharged ?? batteryFallback?.charged ?? null;
+	const drained = garmin?.batteryDrained ?? batteryFallback?.drained ?? null;
+	const items: [string, string][] = [];
+	if (garmin?.restingHeartRate != null)
+		items.push(["FC de repouso", format(garmin.restingHeartRate, " bpm")]);
+	if (garmin?.hrvAvg != null)
+		items.push([
+			"HRV Garmin (método não confirmado)",
+			format(garmin.hrvAvg, "", 1),
+		]);
+	if (garmin?.hrvHigh != null)
+		items.push(["HRV pico 5 min", format(garmin.hrvHigh, "", 1)]);
+	if (garmin?.stressAvg != null)
+		items.push(["Estresse médio", format(garmin.stressAvg, "/100")]);
+	if (garmin?.spo2Avg != null)
+		items.push(["SpO₂ noturna", format(garmin.spo2Avg, "%", 1)]);
+	if (garmin?.respirationAvg != null)
+		items.push(["Respiração", format(garmin.respirationAvg, " rpm", 1)]);
+	if (charged !== null || drained !== null)
+		items.push([
+			"Body Battery",
+			`Carga ${format(charged, " pts")} · Consumo ${format(drained, " pts")}`,
+		]);
+	if (!items.length) return null;
+	return (
+		<section className="tile readings">
+			<h2>Leituras Garmin</h2>
+			<dl>
+				{items.map(([label, val]) => (
+					<div key={label}>
+						<dt>{label}</dt>
+						<dd>{val}</dd>
+					</div>
+				))}
+			</dl>
+		</section>
+	);
+}
+
+export function GarminActivities({
+	activities,
+}: {
+	activities: GarminActivitySummary[];
+}) {
+	if (!activities.length) return null;
+	return (
+		<section className="tile activities">
+			<div className="bar">
+				<h2>Atividades Garmin</h2>
+				<a className="textBtn" href="/treinos">
+					Abrir em Treinos <Icon name="arrow" size={16} />
+				</a>
+			</div>
+			<ul className="activityList">
+				{activities.map((a) => {
+					const parts = [duration(a.durationSec / 60)];
+					if (a.avgHr != null)
+						parts.push(`FC média ${format(a.avgHr, " bpm")}`);
+					if (a.distanceM != null && a.distanceM > 0)
+						parts.push(format(a.distanceM / 1000, " km", 2));
+					if (a.calories != null && a.calories > 0)
+						parts.push(format(a.calories, " kcal"));
+					return (
+						<li key={a.id}>
+							<strong className="activityTitle">{a.name}</strong>
+							<span className="activityMeta">{parts.join(" · ")}</span>
+						</li>
+					);
+				})}
+			</ul>
+		</section>
+	);
+}
+
+export function RecoveryDetail({
+	row,
+	models,
+	today,
+	batteryFallback,
+	openCheckin,
+	openSources,
+}: {
+	row: Daily;
+	models: Overview["models"];
+	today: string;
+	batteryFallback: Overview["battery"];
+	openCheckin: () => void;
+	openSources: () => void;
+}) {
+	const hasReadings =
+		row.garmin?.restingHeartRate != null ||
+		row.garmin?.hrvAvg != null ||
+		row.garmin?.hrvHigh != null ||
+		row.garmin?.stressAvg != null ||
+		row.garmin?.spo2Avg != null ||
+		row.garmin?.respirationAvg != null ||
+		row.garmin?.batteryCharged != null ||
+		row.garmin?.batteryDrained != null ||
+		batteryFallback?.charged != null ||
+		batteryFallback?.drained != null;
+	return (
+		<div className="detailStack">
+			<section className="tile recovery nightHead">
+				<Ring value={row.recovery.value} max={100} unit="pts" />
+				<div>
+					<h2>Modelo {models.recovery}</h2>
+					<strong>
+						{row.recovery.value === null
+							? "Score indisponível"
+							: `${format(row.recovery.value, " pts")}`}
+					</strong>
+					<p>
+						{format(row.recovery.coverage * 100, "%")} de cobertura ·{" "}
+						{row.recovery.value === null
+							? "indisponível"
+							: row.recovery.confidence}
+					</p>
+					{row.recovery.reasons.map((reason) => (
+						<p key={reason}>{reason}</p>
+					))}
+				</div>
+			</section>
+			{hasReadings ? (
+				<GarminReadings
+					garmin={row.garmin}
+					batteryFallback={row.day === today ? batteryFallback : null}
+				/>
+			) : (
+				<section className="tile">
+					<h2>Leituras fisiológicas</h2>
+					<p>
+						Sem leituras Garmin registradas para esta data. Verifique ou execute
+						a sincronização em Fontes.
+					</p>
+					<button type="button" className="textBtn" onClick={openSources}>
+						Ir para Fontes <Icon name="arrow" size={16} />
+					</button>
+				</section>
+			)}
+			<section className="tile">
+				<h2>Check-in do dia</h2>
+				{row.checkin ? (
+					<Ratings entry={row.checkin} />
+				) : (
+					<>
+						<p>Sem registro subjetivo para esta data.</p>
+						{row.day === today && (
+							<button type="button" className="textBtn" onClick={openCheckin}>
+								Fazer check-in <Icon name="arrow" size={16} />
+							</button>
+						)}
+					</>
+				)}
+			</section>
+		</div>
+	);
+}
+
+export function StrainDetail({
+	row,
+	openSources,
+}: {
+	row: Daily;
+	openSources: () => void;
+}) {
+	const activities = row.garmin?.activities ?? [];
+	return (
+		<div className="detailStack">
+			<section className="tile strain nightHead">
+				<Ring value={row.strain} max={21} unit="/21" />
+				<div>
+					<h2>Carga cardiovascular</h2>
+					<strong>
+						{row.load.value === null
+							? "TRIMP indisponível"
+							: format(row.load.value, " TRIMP", 1)}
+					</strong>
+					<p>
+						{format(row.load.coverage * 100, "%")} de cobertura ·{" "}
+						{row.strain === null ? "indisponível" : row.load.confidence}
+					</p>
+					{row.load.reasons.map((reason) => (
+						<p key={reason}>{reason}</p>
+					))}
+				</div>
+			</section>
+			{activities.length ? (
+				<GarminActivities activities={activities} />
+			) : (
+				<section className="tile">
+					<h2>Atividades Garmin</h2>
+					<p>
+						Nenhuma atividade Garmin sincronizada para esta data. O cálculo de
+						TRIMP/Strain também exige sessões com série de frequência cardíaca.
+					</p>
+					<div className="sourceActions">
+						<a className="sourceBtn" href="/treinos">
+							Abrir Treinos
+						</a>
+						<button type="button" className="textBtn" onClick={openSources}>
+							Sincronizar em Fontes <Icon name="arrow" size={16} />
+						</button>
+					</div>
+				</section>
+			)}
+		</div>
+	);
+}
+
 export function Diary({
 	row,
 	models,
@@ -264,6 +497,8 @@ export function Diary({
 	return (
 		<>
 			<Summary row={row} models={models} select={select} />
+			<GarminReadings garmin={row.garmin} />
+			<GarminActivities activities={row.garmin?.activities ?? []} />
 			<section className="tile">
 				<h2>Check-in do dia</h2>
 				{row.checkin ? (
