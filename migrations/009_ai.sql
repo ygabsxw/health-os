@@ -9,7 +9,7 @@ CREATE TABLE health.ai_consents (
 CREATE TABLE health.ai_events (
  owner_id uuid NOT NULL,
  id uuid NOT NULL,
- kind text NOT NULL CHECK(kind IN ('consent','briefing','coach')),
+ kind text NOT NULL CHECK(kind IN ('consent','briefing','coach','nutrition_photo')),
  provider text NOT NULL,
  model text NOT NULL,
  categories text[] NOT NULL,

@@ -1,13 +1,18 @@
 # Estado do Health OS
 
-Atualizado em 18/12/2026 · **Fase 7 implementada. Validação operacional em andamento.** O roteiro atual termina na fase 7.
+Atualizado em 18/12/2026 · **V2 implementada (AI Coach, Nutrição multimodal, Importador integral Apple Saúde XML e Configurações pessoais).** Validação operacional contínua.
 
-## Escopo do produto ainda aberto
+## Escopo do produto implementado na V2
 
-- **AI Coach e briefing com IA** implementados na camada determinística e opcional externa (gateway server-only com adapters Gemini, Groq, OpenRouter, Qwen e Ollama local, 5 ferramentas tipadas somente leitura, consentimento granular revogável em `migrations/009_ai.sql`, auditoria sem prompts em `health.ai_events`, cota diária, circuit breaker, backup v8 e UI em `Hoje` + `Diário e insights → AI Coach`). Operando com zero egress por padrão até autorização e migração `009_ai.sql` aplicadas em produção.
-- **Nutrição multimodal** prevista em Produto ainda não tem fluxos de sugestão por foto, voz e código de barras. O fluxo manual e a confirmação de porções estão implementados.
-- **Configurações pessoais** têm controles distribuídos pelas telas e scripts administrativos. Falta a área dedicada prevista em Produto para reunir perfil, fontes, privacidade, tokens, exportação, unidades e metas.
-- **Integrações** concluíram a validação ponta a ponta dos atalhos no iPhone (6 métricas + replay idempotente) e da sincronização automática Garmin no Worker. A importação XML existente cobre atividades. O histórico integral de métricas do Apple Saúde ainda não tem fluxo de importação em lote.
+- **AI Coach e briefing com IA:** gateway server-only com adapters Gemini, Groq, OpenRouter, Qwen e Ollama local, 5 ferramentas tipadas somente leitura, consentimento granular revogável em `migrations/009_ai.sql`, auditoria sem prompts em `health.ai_events`, cota diária, circuit breaker, backup v8/v9 e UI em `Hoje` + `Diário e insights → AI Coach` (zero egress por padrão até autorização).
+- **Nutrição multimodal:** fluxo rápido em **Nutrição** com ditado/texto em pt-BR (`Web Speech API` + parser determinístico), busca por código de barras via Open Food Facts com atribuição ODbL, e sugestão por foto via provedor multimodal consentido com descarte imediato da imagem e confirmação humana obrigatória antes de salvar.
+- **Configurações pessoais (`/configuracoes`) e exportação:** área dedicada reunindo perfil, unidades, metas (incluindo FC máxima usada no Strain), registro de composição corporal (`migrations/010_settings.sql`), status de tokens sem expor hashes, exportação JSON/CSV (`/api/export`) e backup v9.
+- **Importação de histórico integral de métricas do Apple Saúde:** parser streaming `SaxesParser` de `export.xml` no navegador enviando lotes idempotentes de até 200 amostras (`heartRate`, `restingHeartRate`, `hrvSDNN`, `steps`, `activeEnergy`, `spo2`) para `/api/ingest/apple-health/import` autenticado por sessão.
+
+## Pendências operacionais em produção
+
+- **Validação longitudinal da Fase 7:** acumular histórico real suficiente para calibração pessoal de energia e execução de experimento N-of-1 com pares completos.
+- **Migrações em produção:** aplicar `migrations/009_ai.sql` e `migrations/010_settings.sql` via `zsh -f scripts/admin.zsh migrate` antes de habilitar persistência de consentimento de IA e configurações no Neon (sem elas, o app opera normalmente no modo determinístico/leitura).
 
 ## Revisão de 18/12/2026
 

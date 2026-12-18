@@ -8,6 +8,7 @@ import {
 	sumPortions,
 } from "@/engines/nutrition";
 import {
+	type Food,
 	type FoodRecord,
 	type HabitRecord,
 	type MealRecord,
@@ -19,6 +20,7 @@ import {
 	type WaterGoalRecord,
 } from "@/validation/nutrition";
 import { Habits } from "./Habits";
+import { MultimodalIntake } from "./MultimodalIntake";
 
 const format = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const ref = (id: string, revision: number) => `${id}:${revision}`;
@@ -174,6 +176,42 @@ export function Nutrition({ today }: { today: string }) {
 		});
 		setRows(recipe.items.map((_, index) => index));
 		lastRow.current = recipe.items.length - 1;
+	}
+	function fillMealFromDraft(
+		name: string,
+		items: Array<{ foodId: string; foodRevision: number; grams: number }>,
+		extraFood?: FoodRecord,
+	) {
+		const resolved = items.flatMap((item) => {
+			const food =
+				extraFood &&
+				extraFood.id === item.foodId &&
+				extraFood.revision === item.foodRevision
+					? extraFood
+					: options.get(ref(item.foodId, item.foodRevision));
+			return food ? [snapshotItem(item, food)] : [];
+		});
+		if (!resolved.length) return;
+		openMeal(null);
+		setRecipeDraft({ name, items: resolved });
+		setRows(resolved.map((_, index) => index));
+		lastRow.current = resolved.length - 1;
+	}
+	async function saveBarcodeFood(food: Food, grams: number) {
+		const id = crypto.randomUUID();
+		const ok = await save({
+			kind: "food",
+			id,
+			previous: 0,
+			value: food,
+		});
+		if (!ok) return;
+		const created: FoodRecord = { ...food, id, revision: 1 };
+		fillMealFromDraft(
+			food.name.slice(0, 80),
+			[{ foodId: id, foodRevision: 1, grams }],
+			created,
+		);
 	}
 	async function save(input: NutritionCommand) {
 		const signature = JSON.stringify({ ...input, id: null });
@@ -528,6 +566,12 @@ export function Nutrition({ today }: { today: string }) {
 								<h2>Totais do dia</h2>
 								<Totals items={meals.flatMap((meal) => meal.items)} />
 							</section>
+							<MultimodalIntake
+								catalog={foods}
+								disabled={busy || loading}
+								onApplyItems={(name, items) => fillMealFromDraft(name, items)}
+								onSaveBarcodeFood={saveBarcodeFood}
+							/>
 						</>
 					)}
 					{!options.size ? (

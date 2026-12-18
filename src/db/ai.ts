@@ -66,7 +66,7 @@ export async function loadAiState(
 	const [usageRow] = await q<{ count: number }>(
 		`SELECT count(*)::int AS count
  FROM health.ai_events
- WHERE kind IN ('briefing','coach')
+ WHERE kind IN ('briefing','coach','nutrition_photo')
   AND status='ok'
   AND (created_at AT TIME ZONE $1)::date = $2::date`,
 		[timezone, today],
@@ -184,7 +184,7 @@ export async function recordAiEvent(
 	q: Query,
 	owner: string,
 	event: {
-		kind: "briefing" | "coach";
+		kind: "briefing" | "coach" | "nutrition_photo";
 		provider: string;
 		model: string;
 		categories: string[];

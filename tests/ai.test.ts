@@ -24,7 +24,7 @@ async function loadSchema(upTo = "999") {
 	return parts.join("\n");
 }
 
-const fullSchema = await loadSchema();
+const fullSchema = await loadSchema("009_ai.sql");
 const v7Schema = await loadSchema("008_diary.sql");
 
 function connect(pg: PGlite, admin = false): Database {

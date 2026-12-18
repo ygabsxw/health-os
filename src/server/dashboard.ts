@@ -3,6 +3,7 @@ import { record } from "../db/checkins.ts";
 import type { Database } from "../db/connection.ts";
 import { compute, selection } from "../db/lab.ts";
 import { battery, garminDaily, maxGarminHr, status } from "../db/records.ts";
+import { loadUserMaxHr } from "../db/settings.ts";
 import { defaults, localDay, shift } from "../engines/contracts.ts";
 import { median } from "../engines/daily.ts";
 import { type Overview, summarize } from "../engines/overview.ts";
@@ -49,11 +50,14 @@ export async function dashboard(
 		if (end > today || end < "1900-02-01") throw new HttpError(400);
 		const data = await db<Overview>(owner, async (q) => {
 			const from = shift(end, -29);
-			const [{ models }, garminByDay, fitMaxHr] = await Promise.all([
-				selection(q),
-				garminDaily(q, from, end, at),
-				maxGarminHr(q, at),
-			]);
+			const [{ models }, garminByDay, fitMaxHr, savedMaxHr] = await Promise.all(
+				[
+					selection(q),
+					garminDaily(q, from, end, at),
+					maxGarminHr(q, at),
+					loadUserMaxHr(q),
+				],
+			);
 			const envMaxHr = Number(process.env.USER_MAX_HR);
 			const observedHr = Math.max(
 				fitMaxHr ?? 0,
@@ -64,9 +68,8 @@ export async function dashboard(
 			const maxHr =
 				Number.isFinite(envMaxHr) && envMaxHr >= 120 && envMaxHr <= 230
 					? Math.round(envMaxHr)
-					: observedHr > 190
-						? Math.min(220, Math.ceil(observedHr))
-						: 190;
+					: (savedMaxHr ??
+						(observedHr > 190 ? Math.min(220, Math.ceil(observedHr)) : 190));
 			const restMedian = median(
 				[...garminByDay.values()]
 					.map((g) => g.restingHeartRate)

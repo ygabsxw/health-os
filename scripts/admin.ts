@@ -115,6 +115,14 @@ async function main() {
 			if (!ai.ready)
 				await pool.query(await readFile("migrations/009_ai.sql", "utf8"));
 
+			const {
+				rows: [settings],
+			} = await pool.query(
+				"SELECT to_regclass('health.user_settings') IS NOT NULL AND to_regclass('health.body_measurements') IS NOT NULL AS ready",
+			);
+			if (!settings.ready)
+				await pool.query(await readFile("migrations/010_settings.sql", "utf8"));
+
 			return;
 		}
 		if (command === "configure-app") {

@@ -354,6 +354,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						<Icon name="lab" />
 						Algorithm Lab
 					</a>
+					<a href="/configuracoes">Configurações</a>
 					<form method="post" action="/api/auth/logout">
 						<button type="submit">
 							<Icon name="logout" />
@@ -647,6 +648,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						<Icon name="lab" />
 						Algorithm Lab
 					</a>
+					<a href="/configuracoes">Configurações</a>
 					<form method="post" action="/api/auth/logout">
 						<button type="submit">
 							<Icon name="logout" />
