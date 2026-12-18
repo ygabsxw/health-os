@@ -30,6 +30,7 @@ function baseline(
 	day: Day,
 	read: (d: Day) => number | undefined,
 	floor: number,
+	minDays: number = rules.minDays,
 ) {
 	const samples = history.map(read).filter((v): v is number => v !== undefined);
 	const center = median(samples);
@@ -40,16 +41,22 @@ function baseline(
 		n: samples.length,
 		median: center,
 		mad,
+		provisional: samples.length >= minDays && samples.length < rules.minDays,
 		z:
 			x === undefined ||
 			center === null ||
 			mad === null ||
-			samples.length < rules.minDays
+			samples.length < minDays
 				? null
 				: bound((x - center) / Math.max(rules.madScale * mad, floor)),
 	};
 }
-function recovery(day: Day, history: Day[], c: Settings) {
+function recovery(
+	day: Day,
+	history: Day[],
+	c: Settings,
+	minDays: number = rules.minDays,
+) {
 	const f = rules.floors;
 	const baselines = {
 		logHrv: baseline(
@@ -57,10 +64,23 @@ function recovery(day: Day, history: Day[], c: Settings) {
 			day,
 			(d) => (d.rmssdMs === undefined ? undefined : Math.log(d.rmssdMs)),
 			f.logHrv,
+			minDays,
 		),
-		rhr: baseline(history, day, (d) => d.rhr, f.rhr),
-		temperature: baseline(history, day, (d) => d.temperature, f.temperature),
-		respiration: baseline(history, day, (d) => d.respiration, f.respiration),
+		rhr: baseline(history, day, (d) => d.rhr, f.rhr, minDays),
+		temperature: baseline(
+			history,
+			day,
+			(d) => d.temperature,
+			f.temperature,
+			minDays,
+		),
+		respiration: baseline(
+			history,
+			day,
+			(d) => d.respiration,
+			f.respiration,
+			minDays,
+		),
 	};
 	const other = [baselines.temperature.z, baselines.respiration.z].filter(
 		(n): n is number => n !== null,
@@ -110,6 +130,11 @@ function recovery(day: Day, history: Day[], c: Settings) {
 		const value = reasons.length
 			? null
 			: 100 / (1 + Math.exp(-(rules.offset + (rules.slope * sum) / weight)));
+		if (
+			value !== null &&
+			(baselines.logHrv.provisional || baselines.rhr.provisional)
+		)
+			reasons.push("Base fisiológica em formação (< 14 dias).");
 		if (value !== null && model === "B" && signals.check === null)
 			reasons.push("Sem check-in completo.");
 		return report(value, "pontos", coverage, reasons);
@@ -189,7 +214,15 @@ export function backfill(
 	asOf: string,
 	timezone: string,
 	settings: Settings = defaults,
+	options?: { provisionalMinDays?: number },
 ) {
+	const minDaysNeeded = Math.max(
+		1,
+		Math.min(
+			rules.minDays,
+			Math.trunc(options?.provisionalMinDays ?? rules.minDays),
+		),
+	);
 	const c = settingsSchema.parse(settings);
 	z.iso.datetime({ offset: true }).parse(asOf);
 	const today = localDay(new Date(asOf), timezone);
@@ -242,7 +275,7 @@ export function backfill(
 			day,
 			version,
 			inputs,
-			recovery: recovery(current, history, c),
+			recovery: recovery(current, history, c, minDaysNeeded),
 			sleep: sleep(current, history, c, timezone),
 			load: load(current, c),
 		});

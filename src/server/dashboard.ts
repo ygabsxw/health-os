@@ -2,8 +2,9 @@ import { z } from "zod";
 import { record } from "../db/checkins.ts";
 import type { Database } from "../db/connection.ts";
 import { compute, selection } from "../db/lab.ts";
-import { battery, garminDaily, status } from "../db/records.ts";
+import { battery, garminDaily, maxGarminHr, status } from "../db/records.ts";
 import { defaults, localDay, shift } from "../engines/contracts.ts";
+import { median } from "../engines/daily.ts";
 import { type Overview, summarize } from "../engines/overview.ts";
 import { readBody } from "../validation/batches.ts";
 import { entry } from "../validation/checkin.ts";
@@ -48,11 +49,47 @@ export async function dashboard(
 		if (end > today || end < "1900-02-01") throw new HttpError(400);
 		const data = await db<Overview>(owner, async (q) => {
 			const from = shift(end, -29);
-			const { models } = await selection(q);
-			const [{ results, checkins }, garminByDay] = await Promise.all([
-				compute(q, owner, from, end, at, timezone, defaults, true, true),
+			const [{ models }, garminByDay, fitMaxHr] = await Promise.all([
+				selection(q),
 				garminDaily(q, from, end, at),
+				maxGarminHr(q, at),
 			]);
+			const envMaxHr = Number(process.env.USER_MAX_HR);
+			const observedHr = Math.max(
+				fitMaxHr ?? 0,
+				...[...garminByDay.values()].flatMap((g) =>
+					g.activities.map((a) => a.avgHr ?? 0),
+				),
+			);
+			const maxHr =
+				Number.isFinite(envMaxHr) && envMaxHr >= 120 && envMaxHr <= 230
+					? Math.round(envMaxHr)
+					: observedHr > 190
+						? Math.min(220, Math.ceil(observedHr))
+						: 190;
+			const restMedian = median(
+				[...garminByDay.values()]
+					.map((g) => g.restingHeartRate)
+					.filter((n): n is number => n !== null && n < maxHr),
+			);
+			const cardioSettings = {
+				...defaults,
+				maxHr,
+				restHr: restMedian !== null ? Math.round(restMedian) : null,
+				banister: "first" as const,
+				references: { edwards: 100, exponential: 150, banister: 85 },
+			};
+			const { results, checkins } = await compute(
+				q,
+				owner,
+				from,
+				end,
+				at,
+				timezone,
+				cardioSettings,
+				true,
+				true,
+			);
 			const days = results.map((r) => {
 				const item = checkins?.find((s) => s.day === r.day);
 				return summarize(

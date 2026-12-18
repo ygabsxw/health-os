@@ -1,10 +1,13 @@
 import {
 	type Day,
 	initial,
+	localDay,
 	rules,
 	type Selection,
+	type Session,
 	type Settings,
 	selectionSchema,
+	shift,
 	version,
 } from "../engines/contracts.ts";
 import { backfill, median, type Snapshot } from "../engines/daily.ts";
@@ -128,6 +131,165 @@ SELECT c.day::text, least(c.boundary-interval '1 microsecond',$4::timestamptz)::
  'at',to_char(v.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ORDER BY v.id,v.metric) FILTER(WHERE v.id IS NOT NULL) AS readings
 FROM cuts c LEFT JOIN visible v ON v.target=c.day GROUP BY c.day,c.boundary ORDER BY c.day`;
 
+const asObj = (v: unknown): Record<string, unknown> | null =>
+	v && typeof v === "object" && !Array.isArray(v)
+		? (v as Record<string, unknown>)
+		: null;
+
+const numInRange = (v: unknown, min: number, max: number) =>
+	typeof v === "number" && Number.isFinite(v) && v >= min && v <= max
+		? v
+		: undefined;
+
+function dayTimestamp(
+	day: string,
+	today: string,
+	asOf: string,
+	timezone: string,
+) {
+	if (day >= today) return asOf;
+	for (const hour of [12, 18, 6, 0]) {
+		const candidate = `${day}T${String(hour).padStart(2, "0")}:00:00.000Z`;
+		if (localDay(new Date(candidate), timezone) === day && candidate <= asOf)
+			return candidate;
+	}
+	return asOf;
+}
+
+async function garminSignals(
+	q: Query,
+	from: string,
+	to: string,
+	asOf: string,
+): Promise<Map<string, Partial<Day>>> {
+	const [rawRows, fitRows, [diarySchema]] = await Promise.all([
+		q<{ kind: string; day: string; payload: unknown }>(
+			`SELECT DISTINCT ON (kind, external_id) kind, external_id AS day, payload
+ FROM health.raw_records
+ WHERE source='garmin'
+  AND kind IN ('hrv','summary','sleep','activities')
+  AND external_id BETWEEN $1 AND $2
+  AND created_at<=$3::timestamptz
+ ORDER BY kind, external_id, revision DESC`,
+			[from, to, asOf],
+		),
+		q<{ id: string; payload: unknown }>(
+			`SELECT DISTINCT ON (external_id) external_id AS id, payload
+ FROM health.raw_records
+ WHERE source='garmin'
+  AND kind='activity_hr'
+  AND payload->>'day' BETWEEN $1 AND $2
+  AND created_at<=$3::timestamptz
+ ORDER BY external_id, revision DESC`,
+			[from, to, asOf],
+		),
+		q<{ ready: boolean }>(
+			"SELECT to_regclass('health.diary_entries') IS NOT NULL AS ready",
+		),
+	]);
+	const diaryRows = diarySchema?.ready
+		? await q<{ day: string; rest: boolean }>(
+				`SELECT DISTINCT ON (day) day::text AS day, coalesce((body->>'rest')::boolean,false) AS rest
+ FROM health.diary_entries
+ WHERE day BETWEEN $1 AND $2 AND created_at<=$3::timestamptz
+ ORDER BY day, revision DESC`,
+				[from, to, asOf],
+			)
+		: [];
+
+	const extras = new Map<string, Partial<Day>>();
+	const ensure = (day: string) => {
+		let entry = extras.get(day);
+		if (!entry) {
+			entry = {};
+			extras.set(day, entry);
+		}
+		return entry;
+	};
+	const fitIds = new Set<string>();
+
+	for (const fit of fitRows) {
+		const obj = asObj(fit.payload);
+		const day = typeof obj?.day === "string" ? obj.day : "";
+		const durationSeconds = numInRange(obj?.durationSeconds, 1, 86400);
+		if (!day || !durationSeconds || !Array.isArray(obj?.samples)) continue;
+		const samples: Session["samples"] = [];
+		let prev = -1;
+		for (const rawSample of obj.samples) {
+			const s = asObj(rawSample);
+			const second = numInRange(s?.second, 0, durationSeconds);
+			const bpm = numInRange(s?.bpm, 1e-6, 300);
+			if (second === undefined || bpm === undefined || second <= prev) continue;
+			prev = second;
+			samples.push({ second, bpm });
+		}
+		if (samples.length < 2) continue;
+		fitIds.add(fit.id);
+		const entry = ensure(day);
+		entry.sessions = [...(entry.sessions ?? []), { durationSeconds, samples }];
+	}
+
+	for (const row of rawRows) {
+		if (row.kind === "hrv") {
+			const hrv = asObj(asObj(row.payload)?.hrvSummary);
+			const avg = numInRange(hrv?.lastNightAvg, 1e-6, 1000);
+			if (avg !== undefined) ensure(row.day).rmssdMs = avg;
+		} else if (row.kind === "sleep") {
+			const obj = asObj(row.payload);
+			const resp = numInRange(obj?.averageRespirationValue, 1e-6, 150);
+			if (resp !== undefined) ensure(row.day).respiration = resp;
+		} else if (row.kind === "summary") {
+			const obj = asObj(row.payload);
+			const rhr = numInRange(obj?.restingHeartRate, 1e-6, 300);
+			const resp = numInRange(obj?.avgWakingRespirationValue, 1e-6, 150);
+			if (rhr !== undefined) ensure(row.day).rhr = rhr;
+			if (resp !== undefined) {
+				const entry = ensure(row.day);
+				if (entry.respiration === undefined) entry.respiration = resp;
+			}
+		} else if (row.kind === "activities") {
+			const list = Array.isArray(row.payload) ? row.payload : [row.payload];
+			for (const item of list) {
+				const obj = asObj(item);
+				const activityId = obj?.activityId;
+				if (
+					typeof activityId !== "number" ||
+					!Number.isSafeInteger(activityId) ||
+					activityId <= 0 ||
+					fitIds.has(String(activityId))
+				)
+					continue;
+				const dur = numInRange(obj?.duration, 1, 86400);
+				const avgHr = numInRange(obj?.averageHR, 1e-6, 300);
+				if (dur === undefined || avgHr === undefined) continue;
+				const durationSeconds = Math.min(86400, Math.max(1, Math.round(dur)));
+				const bpm = Math.round(avgHr * 10) / 10;
+				const samples: Session["samples"] = [];
+				for (let sec = 0; sec < durationSeconds; sec += 15)
+					samples.push({ second: sec, bpm });
+				samples.push({ second: durationSeconds, bpm });
+				const entry = ensure(row.day);
+				entry.sessions = [
+					...(entry.sessions ?? []),
+					{ durationSeconds, samples },
+				];
+			}
+		}
+	}
+
+	for (const diary of diaryRows) {
+		if (diary.rest) {
+			const entry = ensure(diary.day);
+			if (!entry.sessions?.length) entry.restDay = true;
+		}
+	}
+	for (const entry of extras.values()) {
+		if (entry.sessions && entry.sessions.length > 50)
+			entry.sessions = entry.sessions.slice(0, 50);
+	}
+	return extras;
+}
+
 export async function compute(
 	q: Query,
 	owner: string,
@@ -142,17 +304,47 @@ export async function compute(
 	if (!dryRun && retroactive) throw Error("invalid_mode");
 	const config = { timezone, settings, rules };
 	const hash = sha(canonical(config));
-	const days = await q<Window>(retroactive ? retroactiveWindows : windows, [
-		from,
-		to,
-		timezone,
-		asOf,
+	const [days, checkins, extrasByDay] = await Promise.all([
+		q<Window>(retroactive ? retroactiveWindows : windows, [
+			from,
+			to,
+			timezone,
+			asOf,
+		]),
+		journal(q, from, to, asOf, timezone),
+		retroactive
+			? garminSignals(q, shift(from, -rules.baselineDays), to, asOf)
+			: Promise.resolve(new Map<string, Partial<Day>>()),
 	]);
-	const checkins = await journal(q, from, to, asOf, timezone);
+	const today = localDay(new Date(asOf), timezone);
 	const results = [];
 	let inserted = 0;
 	for (const row of days) {
 		const snapshots = normalize(row.readings ?? []);
+		if (retroactive) {
+			for (
+				let d = shift(row.day, -rules.baselineDays);
+				d <= row.day;
+				d = shift(d, 1)
+			) {
+				const extra = extrasByDay.get(d);
+				if (!extra) continue;
+				const existing = snapshots.find((s) => s.input.day === d);
+				if (existing) {
+					existing.input = {
+						...existing.input,
+						...extra,
+						rhr: existing.input.rhr ?? extra.rhr,
+					};
+				} else {
+					snapshots.push({
+						input: { day: d, ...extra },
+						availableAt: dayTimestamp(d, today, asOf, timezone),
+						source: "garmin",
+					});
+				}
+			}
+		}
 		const checkin = checkins?.find((item) => item.day === row.day);
 		if (checkin) {
 			const current = snapshots.find((s) => s.input.day === row.day);
@@ -176,6 +368,7 @@ export async function compute(
 			asOf,
 			timezone,
 			settings,
+			retroactive ? { provisionalMinDays: 3 } : undefined,
 		);
 		if (!run) throw Error("missing");
 		const { inputs, ...metrics } = run;

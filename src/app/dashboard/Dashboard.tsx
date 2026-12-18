@@ -72,7 +72,10 @@ export function Dashboard({ timezone }: { timezone: string }) {
 					const recent = next.days.slice(-7);
 					const hasRecovery = recent.some((d) => d.recovery.value !== null);
 					const hasSleep = recent.some((d) => d.sleep.score.value !== null);
-					if (!hasRecovery && hasSleep) setFocus("sleep");
+					const hasStrain = recent.some((d) => d.strain !== null);
+					if (hasRecovery) setFocus("recovery");
+					else if (hasSleep) setFocus("sleep");
+					else if (hasStrain) setFocus("strain");
 				}
 			}
 		} catch {
@@ -145,44 +148,76 @@ export function Dashboard({ timezone }: { timezone: string }) {
 	function view(k: Indicator) {
 		navigate(k, dateKey);
 	}
-	async function syncGarmin(days: 2 | 7) {
+	async function syncGarmin(days: 2 | 7 | 30) {
 		if (syncing || sample) return;
 		setSyncing(true);
 		setSyncMessage("");
+		const chunks =
+			days === 2
+				? [{ days: 2, offset: 0 }]
+				: days === 7
+					? [
+							{ days: 4, offset: 0 },
+							{ days: 3, offset: 4 },
+						]
+					: [0, 5, 10, 15, 20, 25].map((offset) => ({ days: 5, offset }));
+		let accepted = 0;
+		let duplicates = 0;
+		let empty = 0;
+		let failed = 0;
+		let fitSynced = 0;
+		let completed = 0;
 		try {
-			const response = await fetch("/api/sync/garmin/run", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ days }),
-			});
-			const body = (await response.json().catch(() => ({}))) as {
-				accepted?: number;
-				duplicates?: number;
-				empty?: number;
-				failed?: number;
-			};
-			if (response.status === 401) {
-				window.location.replace("/");
-				return;
+			for (const [index, chunk] of chunks.entries()) {
+				if (chunks.length > 1)
+					setSyncMessage(
+						`Sincronizando bloco ${index + 1} de ${chunks.length}…`,
+					);
+				const response = await fetch("/api/sync/garmin/run", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(chunk),
+				});
+				const body = (await response.json().catch(() => ({}))) as {
+					accepted?: number;
+					duplicates?: number;
+					empty?: number;
+					failed?: number;
+					fitSynced?: number;
+				};
+				if (response.status === 401) {
+					window.location.replace("/");
+					return;
+				}
+				if (response.status === 429) {
+					setSyncMessage(
+						completed > 0
+							? `Sincronização parcial (${completed}/${chunks.length} blocos): limite temporário ativo. Aguarde cerca de 1 minuto antes de continuar.`
+							: "Intervalo de segurança ou limite temporário ativo. Aguarde cerca de 1 minuto antes de tentar novamente.",
+					);
+					if (completed > 0) await refresh();
+					return;
+				}
+				if (!response.ok) {
+					setSyncMessage(
+						completed > 0
+							? `Sincronização interrompida após ${completed} bloco(s): ${accepted} novos · ${duplicates} já registrados.`
+							: "Não foi possível sincronizar a Garmin agora. Verifique a configuração no servidor.",
+					);
+					if (completed > 0) await refresh();
+					return;
+				}
+				completed++;
+				accepted += body.accepted ?? 0;
+				duplicates += body.duplicates ?? 0;
+				empty += body.empty ?? 0;
+				failed += body.failed ?? 0;
+				fitSynced += body.fitSynced ?? 0;
 			}
-			if (response.status === 429) {
-				setSyncMessage(
-					"Intervalo de segurança ou limite temporário ativo. Aguarde cerca de 1 minuto antes de tentar novamente.",
-				);
-				return;
-			}
-			if (!response.ok) {
-				setSyncMessage(
-					"Não foi possível sincronizar a Garmin agora. Verifique a configuração no servidor.",
-				);
-				return;
-			}
-			const parts = [
-				`${body.accepted ?? 0} novos`,
-				`${body.duplicates ?? 0} já registrados`,
-			];
-			if (body.empty) parts.push(`${body.empty} sem dados`);
-			if (body.failed) parts.push(`${body.failed} falhas`);
+			const parts = [`${accepted} novos`, `${duplicates} já registrados`];
+			if (fitSynced) parts.push(`${fitSynced} FITs`);
+			if (empty) parts.push(`${empty} sem dados`);
+			if (failed) parts.push(`${failed} falhas`);
 			setSyncMessage(`Sincronização concluída: ${parts.join(" · ")}.`);
 			await refresh();
 		} catch {

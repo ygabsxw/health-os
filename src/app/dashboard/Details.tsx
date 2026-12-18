@@ -294,6 +294,11 @@ export function GarminReadings({
 		items.push(["SpO₂ noturna", format(garmin.spo2Avg, "%", 1)]);
 	if (garmin?.respirationAvg != null)
 		items.push(["Respiração", format(garmin.respirationAvg, " rpm", 1)]);
+	if (garmin?.vo2Max != null)
+		items.push(["VO₂ máximo", format(garmin.vo2Max, " mL/kg/min", 1)]);
+	if (garmin?.steps != null) items.push(["Passos", format(garmin.steps)]);
+	if (garmin?.activeCalories != null)
+		items.push(["Calorias ativas", format(garmin.activeCalories, " kcal")]);
 	if (charged !== null || drained !== null)
 		items.push([
 			"Body Battery",
@@ -372,6 +377,9 @@ export function RecoveryDetail({
 		row.garmin?.stressAvg != null ||
 		row.garmin?.spo2Avg != null ||
 		row.garmin?.respirationAvg != null ||
+		row.garmin?.vo2Max != null ||
+		row.garmin?.steps != null ||
+		row.garmin?.activeCalories != null ||
 		row.garmin?.batteryCharged != null ||
 		row.garmin?.batteryDrained != null ||
 		batteryFallback?.charged != null ||
@@ -396,6 +404,12 @@ export function RecoveryDetail({
 					{row.recovery.reasons.map((reason) => (
 						<p key={reason}>{reason}</p>
 					))}
+					{row.garmin?.hrvAvg != null && (
+						<p>
+							Usa HRV noturna da Garmin (método não confirmado no OpenAPI) e
+							base experimental.
+						</p>
+					)}
 				</div>
 			</section>
 			{hasReadings ? (
@@ -460,6 +474,13 @@ export function StrainDetail({
 					{row.load.reasons.map((reason) => (
 						<p key={reason}>{reason}</p>
 					))}
+					{activities.length > 0 && (
+						<p>
+							{(row.garmin?.fitActivities ?? 0) > 0
+								? "Calculado com série contínua de FC do arquivo .FIT (FC máx. experimental 190 bpm / ref. Edwards 100, ajustável via USER_MAX_HR)."
+								: "Calculado com estimativa via FC média da atividade Garmin por ausência de arquivo .FIT (FC máx. experimental 190 bpm / ref. Edwards 100, ajustável via USER_MAX_HR)."}
+						</p>
+					)}
 				</div>
 			</section>
 			{activities.length ? (
@@ -520,7 +541,7 @@ export function Sources({
 }: {
 	data: Overview;
 	reload: () => void;
-	syncGarmin: (days: 2 | 7) => Promise<void>;
+	syncGarmin: (days: 2 | 7 | 30) => Promise<void>;
 	syncing: boolean;
 	syncMessage: string;
 }) {
@@ -577,6 +598,14 @@ export function Sources({
 									onClick={() => void syncGarmin(7)}
 								>
 									Importar últimos 7 dias
+								</button>
+								<button
+									type="button"
+									className="textBtn"
+									disabled={syncing || !data.autoSync}
+									onClick={() => void syncGarmin(30)}
+								>
+									Importar histórico (30 dias)
 								</button>
 							</div>
 						)}

@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { deflateRawSync } from "node:zlib";
 import { PGlite } from "@electric-sql/pglite";
 import { Encoder, Profile } from "@garmin/fitsdk";
 import { expect, test, vi } from "vitest";
@@ -19,6 +20,7 @@ import {
 } from "../scripts/poc/garmin.ts";
 import scheduler, { budget } from "../scripts/poc/schedule.ts";
 import { fetchEndpoint } from "../src/integrations/garmin.ts";
+import { decodeFitHeartRate } from "../src/integrations/garmin-fit.ts";
 
 const fixture = "tests/fixtures/shortcut.synthetic.json";
 const health = `<!DOCTYPE HealthData [<!ELEMENT HealthData ANY>]>
@@ -202,6 +204,80 @@ test("official FIT SDK round trip and CRC rejection on synthetic records", () =>
 	});
 	bytes[bytes.length - 1] = (bytes.at(-1) ?? 0) ^ 1;
 	expect(() => decodeFitFile(bytes)).toThrow();
+});
+function buildDeflateZip(name: string, content: Uint8Array) {
+	const nameBytes = Buffer.from(name, "utf8");
+	const compressed = deflateRawSync(content);
+	const lfh = Buffer.alloc(30 + nameBytes.length);
+	lfh.writeUInt32LE(0x04034b50, 0);
+	lfh.writeUInt16LE(20, 4);
+	lfh.writeUInt16LE(8, 8);
+	lfh.writeUInt32LE(compressed.length, 18);
+	lfh.writeUInt32LE(content.length, 22);
+	lfh.writeUInt16LE(nameBytes.length, 26);
+	nameBytes.copy(lfh, 30);
+
+	const cd = Buffer.alloc(46 + nameBytes.length);
+	cd.writeUInt32LE(0x02014b50, 0);
+	cd.writeUInt16LE(20, 4);
+	cd.writeUInt16LE(20, 6);
+	cd.writeUInt16LE(8, 10);
+	cd.writeUInt32LE(compressed.length, 20);
+	cd.writeUInt32LE(content.length, 24);
+	cd.writeUInt16LE(nameBytes.length, 28);
+	cd.writeUInt32LE(0, 42);
+	nameBytes.copy(cd, 46);
+
+	const cdOffset = lfh.length + compressed.length;
+	const eocd = Buffer.alloc(22);
+	eocd.writeUInt32LE(0x06054b50, 0);
+	eocd.writeUInt16LE(1, 8);
+	eocd.writeUInt16LE(1, 10);
+	eocd.writeUInt32LE(cd.length, 12);
+	eocd.writeUInt32LE(cdOffset, 16);
+
+	return new Uint8Array(Buffer.concat([lfh, compressed, cd, eocd]));
+}
+test("Workers FIT/ZIP decoder extracts heart rate series from raw FIT and deflated ZIP", async () => {
+	const encoder = new Encoder();
+	const start = new Date("2026-12-17T10:00:00Z");
+	const { FILE_ID, RECORD } = Profile.MesgNum;
+	if (FILE_ID === undefined || RECORD === undefined) throw Error();
+	const meta = {
+		type: "activity",
+		manufacturer: "development",
+		product: 1,
+		timeCreated: start,
+	};
+	encoder.onMesg(FILE_ID, { mesgNum: FILE_ID, ...meta });
+	for (const [sec, hr] of [
+		[0, 125],
+		[10, 145],
+		[20, 162],
+	] as const) {
+		const rec = {
+			timestamp: new Date(start.getTime() + sec * 1000),
+			heartRate: hr,
+		};
+		encoder.onMesg(RECORD, { mesgNum: RECORD, ...rec });
+	}
+	const fitBytes = encoder.close();
+	const expected = {
+		durationSeconds: 20,
+		maxHrObserved: 162,
+		samples: [
+			{ second: 0, bpm: 125 },
+			{ second: 10, bpm: 145 },
+			{ second: 20, bpm: 162 },
+		],
+	};
+	expect(await decodeFitHeartRate(fitBytes)).toEqual(expected);
+	expect(
+		await decodeFitHeartRate(buildDeflateZip("12345_ACTIVITY.fit", fitBytes)),
+	).toEqual(expected);
+	expect(
+		await decodeFitHeartRate(buildDeflateZip("../evil.fit", fitBytes)),
+	).toBeNull();
 });
 test("ZIP streaming, duplicate content, traversal and compression limit", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "synthetic-"));

@@ -245,9 +245,10 @@ test("dashboard surfaces Garmin daily readings and activities without leaking ra
 			"INSERT INTO health.sync_jobs(owner_id,id,provider,batch_id,digest,state,accepted,duplicates) VALUES ($1,$2,'garmin','readings',$3,'done',5,0)",
 			[id, job, "5".repeat(64)],
 		);
-		const records: [string, unknown][] = [
+		const records: [string, string, unknown][] = [
 			[
 				"sleep",
+				day,
 				{
 					sleepTimeSeconds: 25200,
 					averageRespirationValue: 14.5,
@@ -257,23 +258,29 @@ test("dashboard surfaces Garmin daily readings and activities without leaking ra
 			],
 			[
 				"summary",
+				day,
 				{
 					restingHeartRate: 53,
 					averageStressLevel: 24,
 					avgWakingRespirationValue: 16,
+					totalSteps: 8400,
+					activeKilocalories: 510,
 					privateSecret: "garmin-leak",
 				},
 			],
-			["battery", [{ charged: 55, drained: 28 }]],
+			["battery", day, [{ charged: 55, drained: 28 }]],
 			[
 				"hrv",
+				day,
 				{
 					hrvSummary: { lastNightAvg: 66, lastNight5MinHigh: 88 },
 					privateSecret: "garmin-leak",
 				},
 			],
+			["vo2", day, [{ generic: { vo2MaxPreciseValue: 52.1 } }]],
 			[
 				"activities",
+				day,
 				[
 					{
 						activityId: 99,
@@ -286,8 +293,22 @@ test("dashboard surfaces Garmin daily readings and activities without leaking ra
 					},
 				],
 			],
+			[
+				"activity_hr",
+				"99",
+				{
+					day,
+					activityId: 99,
+					durationSeconds: 2400,
+					maxHrObserved: 175,
+					samples: Array.from({ length: 161 }, (_, i) => ({
+						second: i * 15,
+						bpm: 150,
+					})),
+				},
+			],
 		];
-		for (const [idx, [kind, payload]] of records.entries()) {
+		for (const [idx, [kind, extId, payload]] of records.entries()) {
 			await q(
 				"INSERT INTO health.raw_records(owner_id,id,job_id,source,kind,external_id,revision,digest,payload) VALUES($1,$2,$3,'garmin',$4,$5,1,$6,$7)",
 				[
@@ -295,7 +316,7 @@ test("dashboard surfaces Garmin daily readings and activities without leaking ra
 					randomUUID(),
 					job,
 					kind,
-					day,
+					extId,
 					String.fromCharCode(97 + idx).repeat(64),
 					JSON.stringify(payload),
 				],
@@ -308,6 +329,8 @@ test("dashboard surfaces Garmin daily readings and activities without leaking ra
 	expect(JSON.stringify(overview)).not.toContain("garmin-leak");
 	const todayRow = overview.days.at(-1);
 	expect(todayRow.recovery.value).toBeNull();
+	expect(todayRow.strain).toBeGreaterThan(0);
+	expect(todayRow.strain).toBeLessThanOrEqual(21);
 	expect(todayRow.garmin).toEqual({
 		restingHeartRate: 53,
 		hrvAvg: 66,
@@ -315,8 +338,12 @@ test("dashboard surfaces Garmin daily readings and activities without leaking ra
 		stressAvg: 24,
 		spo2Avg: 97,
 		respirationAvg: 14.5,
+		vo2Max: 52.1,
+		steps: 8400,
+		activeCalories: 510,
 		batteryCharged: 55,
 		batteryDrained: 28,
+		fitActivities: 1,
 		activities: [
 			{
 				id: "99",
@@ -328,4 +355,80 @@ test("dashboard surfaces Garmin daily readings and activities without leaking ra
 			},
 		],
 	});
+});
+test("dashboard computes provisional recovery from Garmin HRV/RHR and strain from FIT and rest day", async () => {
+	const fullPg = new PGlite();
+	const diarySql = await readFile("migrations/008_diary.sql", "utf8");
+	try {
+		await fullPg.exec(`${schema}\n${diarySql}`);
+		const fullDb = connect(fullPg);
+		const id = randomUUID(),
+			job = randomUUID();
+		await fullDb(id, async (q) => {
+			await q(
+				"INSERT INTO health.sync_jobs(owner_id,id,provider,batch_id,digest,state,accepted,duplicates) VALUES ($1,$2,'garmin','full',$3,'done',10,0)",
+				[id, job, "7".repeat(64)],
+			);
+			let seq = 0;
+			const insertRaw = (kind: string, extId: string, payload: unknown) => {
+				seq++;
+				const digest = seq.toString(16).padStart(64, "0");
+				return q(
+					"INSERT INTO health.raw_records(owner_id,id,job_id,source,kind,external_id,revision,digest,payload) VALUES($1,$2,$3,'garmin',$4,$5,1,$6,$7)",
+					[id, randomUUID(), job, kind, extId, digest, JSON.stringify(payload)],
+				);
+			};
+			for (const offset of [-3, -2, -1, 0]) {
+				const d = shift(day, offset);
+				await insertRaw("hrv", d, {
+					hrvSummary: {
+						lastNightAvg: 58 + offset * 2,
+						lastNight5MinHigh: 78,
+					},
+				});
+				await insertRaw("summary", d, { restingHeartRate: 54 - offset });
+				const sleepRawId = randomUUID();
+				await q(
+					"INSERT INTO health.raw_records(owner_id,id,job_id,source,kind,external_id,revision,digest,payload) VALUES($1,$2,$3,'garmin','sleep',$4,1,$5,$6)",
+					[
+						id,
+						sleepRawId,
+						job,
+						d,
+						(++seq).toString(16).padStart(64, "0"),
+						JSON.stringify({ sleepTimeSeconds: 26000 }),
+					],
+				);
+				await q(
+					"INSERT INTO health.daily_metrics(owner_id,raw_id,local_day,metric,value,unit) VALUES($1,$2,$3,'sleepTimeSeconds',26000,'s')",
+					[id, sleepRawId, d],
+				);
+			}
+			await insertRaw("activity_hr", "501", {
+				day,
+				activityId: 501,
+				durationSeconds: 1800,
+				maxHrObserved: 170,
+				samples: Array.from({ length: 121 }, (_, idx) => ({
+					second: idx * 15,
+					bpm: 145,
+				})),
+			});
+			await q(
+				"INSERT INTO health.diary_entries(owner_id,day,revision,body) VALUES($1,$2,1,$3)",
+				[id, shift(day, -1), JSON.stringify({ rest: true })],
+			);
+		});
+		const res = await dashboard(new Request(origin), fullDb, async () => id);
+		expect(res.status).toBe(200);
+		const overview = await res.json();
+		const todayRow = overview.days.at(-1);
+		const yesterdayRow = overview.days.at(-2);
+		expect(todayRow.recovery.value).toBeTypeOf("number");
+		expect(todayRow.recovery.confidence).toBe("provisória");
+		expect(todayRow.strain).toBeGreaterThan(0);
+		expect(yesterdayRow.strain).toBe(0);
+	} finally {
+		await fullPg.close();
+	}
 });

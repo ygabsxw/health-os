@@ -6,9 +6,14 @@ import { localDay, shift } from "../engines/contracts.ts";
 import {
 	download,
 	exchangeToken,
+	fetchActivityFile,
 	fetchEndpoint,
 	GarminDiagnostic,
 } from "../integrations/garmin.ts";
+import {
+	type DecodedFitHeartRate,
+	decodeFitHeartRate,
+} from "../integrations/garmin-fit.ts";
 import type { GarminRequest } from "../validation/batches.ts";
 import { HttpError, sha } from "./security.ts";
 
@@ -18,6 +23,8 @@ export const GARMIN_AUTO_ENDPOINTS = [
 	"battery",
 	"activities",
 	"hrv",
+	"oxygen",
+	"vo2",
 ] as const;
 
 export function isGarminConfigured() {
@@ -217,11 +224,17 @@ type CollectedItem = {
 	restingHeartRate: number | null;
 };
 
+type CollectedFit = DecodedFitHeartRate & {
+	day: string;
+	activityId: number;
+};
+
 export async function syncGarminBatch(
 	db: Database,
 	owner: string,
 	options: {
 		days?: number;
+		offset?: number;
 		endpoints?: readonly GarminRequest["endpoint"][];
 		trigger: "manual" | "cron";
 		now?: Date;
@@ -234,14 +247,22 @@ export async function syncGarminBatch(
 		process.env.ALLOW_REMOTE_HEALTH !== "true"
 	)
 		throw new HttpError(403);
-	const days = Math.min(7, Math.max(1, Math.trunc(options.days ?? 2)));
+	const offset = Math.min(29, Math.max(0, Math.trunc(options.offset ?? 0)));
 	const endpoints = options.endpoints?.length
 		? options.endpoints
 		: GARMIN_AUTO_ENDPOINTS;
+	const maxDays = endpoints.length >= 6 ? 5 : 7;
+	const days = Math.min(
+		maxDays,
+		30 - offset,
+		Math.max(1, Math.trunc(options.days ?? 2)),
+	);
 	const now = options.now ?? new Date();
 	const nowIso = now.toISOString();
 	const today = localDay(now, process.env.APP_TIMEZONE || "America/Sao_Paulo");
-	const dayList = Array.from({ length: days }, (_, i) => shift(today, -i));
+	const dayList = Array.from({ length: days }, (_, i) =>
+		shift(today, -(offset + i)),
+	);
 	const requestId = randomUUID();
 	const batchId = `auto-${options.trigger}-${now.getTime()}-${requestId.slice(0, 8)}`;
 	const digest = sha(
@@ -249,7 +270,13 @@ export async function syncGarminBatch(
 	);
 	const job: Job = { id: requestId, scope: "garmin", owner, batchId, digest };
 
-	if (await db(owner, hasCooldown)) throw new HttpError(429);
+	const existingFitIds = await db(owner, async (q) => {
+		if (await hasCooldown(q)) throw new HttpError(429);
+		const rows = await q<{ id: string }>(
+			"SELECT external_id AS id FROM health.raw_records WHERE source='garmin' AND kind='activity_hr' ORDER BY created_at DESC LIMIT 300",
+		);
+		return new Set(rows.map((r) => r.id));
+	});
 
 	let token: string | undefined;
 	let tokenStatus: number | undefined;
@@ -270,6 +297,7 @@ export async function syncGarminBatch(
 			duplicates: 0,
 			empty: 0,
 			failed: dayList.length * endpoints.length,
+			fitSynced: 0,
 			days: dayList.length,
 			endpoints: endpoints.length,
 		};
@@ -291,12 +319,14 @@ export async function syncGarminBatch(
 			duplicates: 0,
 			empty: 0,
 			failed: dayList.length * endpoints.length,
+			fitSynced: 0,
 			days: dayList.length,
 			endpoints: endpoints.length,
 		};
 	}
 
 	const collected: CollectedItem[] = [];
+	const collectedFits: CollectedFit[] = [];
 	let emptyCount = 0;
 	let failedCount = 0;
 	let rateLimited = false;
@@ -359,6 +389,59 @@ export async function syncGarminBatch(
 		}
 	}
 
+	if (!rateLimited) {
+		const fitCandidates: { day: string; activityId: number }[] = [];
+		const seenCandidates = new Set<number>();
+		for (const item of collected) {
+			if (item.endpoint !== "activities") continue;
+			const list = Array.isArray(item.data) ? item.data : [item.data];
+			for (const rec of list) {
+				if (!rec || typeof rec !== "object") continue;
+				const activityId = (rec as { activityId?: unknown }).activityId;
+				if (
+					typeof activityId !== "number" ||
+					!Number.isSafeInteger(activityId) ||
+					activityId <= 0 ||
+					seenCandidates.has(activityId) ||
+					existingFitIds.has(String(activityId))
+				)
+					continue;
+				seenCandidates.add(activityId);
+				fitCandidates.push({ day: item.day, activityId });
+			}
+		}
+		const maxFits = Math.max(
+			0,
+			Math.min(5, 44 - (1 + dayList.length * endpoints.length)),
+		);
+		for (const candidate of fitCandidates.slice(0, maxFits)) {
+			try {
+				const file = await fetchActivityFile(candidate.activityId, token);
+				if (file.status === 429) {
+					rateLimited = true;
+					retryHeader = file.retryHeader;
+					console.error("garmin_upstream_failed", {
+						requestId,
+						stage: "activity_file",
+						upstreamStatus: 429,
+					});
+					break;
+				}
+				if (!file.bytes) continue;
+				const decoded = await decodeFitHeartRate(file.bytes);
+				if (decoded) {
+					collectedFits.push({
+						day: candidate.day,
+						activityId: candidate.activityId,
+						...decoded,
+					});
+				}
+			} catch (error) {
+				logUpstreamError(requestId, error);
+			}
+		}
+	}
+
 	return db(owner, async (q) => {
 		const [lock] = await q<{ locked: boolean }>(
 			"SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked",
@@ -368,6 +451,7 @@ export async function syncGarminBatch(
 
 		let accepted = 0;
 		let duplicates = 0;
+		let fitSynced = 0;
 		for (const item of collected) {
 			const stored = await storeGarminRecord(
 				q,
@@ -382,6 +466,22 @@ export async function syncGarminBatch(
 			);
 			if (stored) accepted++;
 			else duplicates++;
+		}
+		for (const fit of collectedFits) {
+			const id = await raw(
+				q,
+				job,
+				"garmin",
+				"activity_hr",
+				String(fit.activityId),
+				fit,
+			);
+			if (id) {
+				accepted++;
+				fitSynced++;
+			} else {
+				duplicates++;
+			}
 		}
 
 		const allFailed =
@@ -406,6 +506,7 @@ export async function syncGarminBatch(
 				duplicates,
 				empty: emptyCount,
 				failed: failedCount,
+				fitSynced,
 				days: dayList.length,
 				endpoints: endpoints.length,
 			};
@@ -418,6 +519,7 @@ export async function syncGarminBatch(
 				duplicates: 0,
 				empty: 0,
 				failed: failedCount,
+				fitSynced: 0,
 				days: dayList.length,
 				endpoints: endpoints.length,
 			};
@@ -429,6 +531,7 @@ export async function syncGarminBatch(
 			duplicates,
 			empty: emptyCount,
 			failed: failedCount,
+			fitSynced,
 			days: dayList.length,
 			endpoints: endpoints.length,
 		};

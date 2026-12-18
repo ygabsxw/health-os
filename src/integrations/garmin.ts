@@ -56,13 +56,16 @@ export function routes(day: string) {
 	} as const;
 }
 
-async function request(path: string, authorization: string) {
-	const isTokenExchange = path === exchange;
-	const stage = isTokenExchange ? "token" : "hrv_or_endpoint";
+async function openGarmin(
+	path: string,
+	authorization: string,
+	method: "GET" | "POST",
+	stage: string,
+) {
 	let response: Response;
 	try {
 		response = await fetch(origin + path, {
-			method: isTokenExchange ? "POST" : "GET",
+			method,
 			// Match the official curl example, which accepts any response media type.
 			headers: {
 				Authorization: authorization,
@@ -87,31 +90,28 @@ async function request(path: string, authorization: string) {
 	if (status === 204) {
 		await response.body?.cancel();
 		return {
+			ok: false as const,
 			status: 204,
 			empty: true,
 			retryAfter: false,
 			retryHeader: null,
-			data: undefined,
 		};
 	}
 	if (!response.ok) {
 		await response.body?.cancel();
 		return {
+			ok: false as const,
 			status,
 			empty: false,
 			retryAfter: response.headers.has("retry-after"),
 			retryHeader: response.headers.get("retry-after"),
-			data: undefined,
 		};
 	}
-	if (
-		(!isTokenExchange &&
-			!response.headers
-				.get("content-type")
-				?.toLowerCase()
-				.includes("application/json")) ||
-		!response.body
-	)
+	return { ok: true as const, status, response };
+}
+
+async function readStream(response: Response, stage: string, status: number) {
+	if (!response.body)
 		throw new GarminDiagnostic(
 			stage,
 			"unexpected_content_type_or_empty_body",
@@ -125,8 +125,45 @@ async function request(path: string, authorization: string) {
 			throw new GarminDiagnostic(stage, "response_too_large", status);
 		chunks.push(chunk);
 	}
+	return Buffer.concat(chunks);
+}
+
+async function request(path: string, authorization: string) {
+	const isTokenExchange = path === exchange;
+	const stage = isTokenExchange ? "token" : "hrv_or_endpoint";
+	const opened = await openGarmin(
+		path,
+		authorization,
+		isTokenExchange ? "POST" : "GET",
+		stage,
+	);
+	if (!opened.ok) {
+		return {
+			status: opened.status,
+			empty: opened.empty,
+			retryAfter: opened.retryAfter,
+			retryHeader: opened.retryHeader,
+			data: undefined,
+		};
+	}
+	const { status, response } = opened;
+	if (
+		!isTokenExchange &&
+		!response.headers
+			.get("content-type")
+			?.toLowerCase()
+			.includes("application/json")
+	) {
+		await response.body?.cancel();
+		throw new GarminDiagnostic(
+			stage,
+			"unexpected_content_type_or_empty_body",
+			status,
+		);
+	}
+	const body = await readStream(response, stage, status);
 	if (isTokenExchange) {
-		const value = Buffer.concat(chunks).toString("utf8").trim();
+		const value = body.toString("utf8").trim();
 		if (
 			!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value) ||
 			value.length > 16384
@@ -138,11 +175,41 @@ async function request(path: string, authorization: string) {
 		return {
 			status,
 			empty: false,
-			data: JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown,
+			data: JSON.parse(body.toString("utf8")) as unknown,
 		};
 	} catch {
 		throw new GarminDiagnostic(stage, "invalid_json", status);
 	}
+}
+
+export async function fetchActivityFile(activityId: number, token: string) {
+	if (!Number.isSafeInteger(activityId) || activityId <= 0)
+		throw new GarminDiagnostic("input", "invalid_activity_id");
+	const opened = await openGarmin(
+		`/download-service/files/activity/${activityId}`,
+		`Bearer ${token}`,
+		"GET",
+		"activity_file",
+	);
+	if (!opened.ok) {
+		return {
+			status: opened.status,
+			empty: opened.empty,
+			retryHeader: opened.retryHeader,
+			bytes: undefined,
+		};
+	}
+	const body = await readStream(
+		opened.response,
+		"activity_file",
+		opened.status,
+	);
+	return {
+		status: opened.status,
+		empty: false,
+		retryHeader: null,
+		bytes: new Uint8Array(body.buffer, body.byteOffset, body.byteLength),
+	};
 }
 
 function resolveEndpoint(day: string, name: string) {

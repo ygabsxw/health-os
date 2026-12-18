@@ -31,7 +31,6 @@
     "@biomejs/biome": "2.6.11",
     "@cloudflare/vite-plugin": "^2.1.1",
     "@electric-sql/pglite": "0.6.3",
-    "@garmin/fitsdk": "21.223.0",
     "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.5",
@@ -50,6 +49,7 @@
     "yauzl": "3.4.0"
   },
   "dependencies": {
+    "@garmin/fitsdk": "21.223.0",
     "@neon/auth": "0.9.0",
     "@vinext/cloudflare": "^1.5.1",
     "next": "16.5.2",

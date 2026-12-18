@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import { Encoder, Profile } from "@garmin/fitsdk";
 import {
 	afterAll,
 	afterEach,
@@ -361,60 +362,84 @@ test("Garmin batch sync reuses token, deduplicates and stops on 429 cooldown", a
 	);
 	vi.stubEnv("ENABLE_GARMIN", "true");
 	vi.stubEnv("GARMIN_API_KEY", "synthetic");
-	const fetchMock = vi
-		.spyOn(globalThis, "fetch")
-		.mockResolvedValueOnce(new Response("test.token.batch"))
-		.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 25200 }))
-		.mockResolvedValueOnce(Response.json({ restingHeartRate: 52 }))
-		.mockResolvedValueOnce(new Response(null, { status: 204 }))
-		.mockResolvedValueOnce(Response.json([]))
-		.mockResolvedValueOnce(
-			Response.json({
-				hrvSummary: { lastNightAvg: 64, lastNight5MinHigh: 82 },
-			}),
-		)
-		.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 24000 }))
-		.mockResolvedValueOnce(Response.json({ restingHeartRate: 53 }))
-		.mockResolvedValueOnce(Response.json([{ charged: 60, drained: 40 }]))
-		.mockResolvedValueOnce(Response.json([]))
-		.mockResolvedValueOnce(new Response(null, { status: 204 }));
+	const encoder = new Encoder();
+	const start = new Date("2026-12-17T10:00:00Z");
+	const { FILE_ID, RECORD } = Profile.MesgNum;
+	if (FILE_ID === undefined || RECORD === undefined) throw Error();
+	const meta = {
+		type: "activity",
+		manufacturer: "development",
+		product: 1,
+		timeCreated: start,
+	};
+	encoder.onMesg(FILE_ID, { mesgNum: FILE_ID, ...meta });
+	for (const [sec, hr] of [
+		[0, 130],
+		[10, 150],
+	] as const) {
+		const rec = {
+			timestamp: new Date(start.getTime() + sec * 1000),
+			heartRate: hr,
+		};
+		encoder.onMesg(RECORD, { mesgNum: RECORD, ...rec });
+	}
+	const fitBytes = Buffer.from(encoder.close());
+
+	const mockSevenDays = (withFit: boolean) => {
+		fetchMock
+			.mockResolvedValueOnce(new Response("test.token.batch"))
+			.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 25200 }))
+			.mockResolvedValueOnce(Response.json({ restingHeartRate: 52 }))
+			.mockResolvedValueOnce(new Response(null, { status: 204 }))
+			.mockResolvedValueOnce(
+				Response.json([{ activityId: 777, duration: 1800, averageHR: 145 }]),
+			)
+			.mockResolvedValueOnce(
+				Response.json({
+					hrvSummary: { lastNightAvg: 64, lastNight5MinHigh: 82 },
+				}),
+			)
+			.mockResolvedValueOnce(Response.json({ averageSpO2: 97 }))
+			.mockResolvedValueOnce(
+				Response.json([{ generic: { vo2MaxPreciseValue: 51.4 } }]),
+			)
+			.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 24000 }))
+			.mockResolvedValueOnce(Response.json({ restingHeartRate: 53 }))
+			.mockResolvedValueOnce(Response.json([{ charged: 60, drained: 40 }]))
+			.mockResolvedValueOnce(Response.json([]))
+			.mockResolvedValueOnce(new Response(null, { status: 204 }))
+			.mockResolvedValueOnce(new Response(null, { status: 204 }))
+			.mockResolvedValueOnce(Response.json([]));
+		if (withFit) fetchMock.mockResolvedValueOnce(new Response(fitBytes));
+	};
+
+	const fetchMock = vi.spyOn(globalThis, "fetch");
+	mockSevenDays(true);
 	const first = await syncGarminBatch(db, owner, { days: 2, trigger: "cron" });
 	expect(first).toMatchObject({
 		status: 200,
-		accepted: 8,
+		accepted: 12,
 		duplicates: 0,
-		empty: 2,
+		empty: 3,
 		failed: 0,
+		fitSynced: 1,
 		days: 2,
-		endpoints: 5,
+		endpoints: 7,
 	});
-	expect(fetchMock).toHaveBeenCalledTimes(11);
+	expect(fetchMock).toHaveBeenCalledTimes(16);
 
 	fetchMock.mockClear();
-	fetchMock
-		.mockResolvedValueOnce(new Response("test.token.batch"))
-		.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 25200 }))
-		.mockResolvedValueOnce(Response.json({ restingHeartRate: 52 }))
-		.mockResolvedValueOnce(new Response(null, { status: 204 }))
-		.mockResolvedValueOnce(Response.json([]))
-		.mockResolvedValueOnce(
-			Response.json({
-				hrvSummary: { lastNightAvg: 64, lastNight5MinHigh: 82 },
-			}),
-		)
-		.mockResolvedValueOnce(Response.json({ sleepTimeSeconds: 24000 }))
-		.mockResolvedValueOnce(Response.json({ restingHeartRate: 53 }))
-		.mockResolvedValueOnce(Response.json([{ charged: 60, drained: 40 }]))
-		.mockResolvedValueOnce(Response.json([]))
-		.mockResolvedValueOnce(new Response(null, { status: 204 }));
+	mockSevenDays(false);
 	const second = await syncGarminBatch(db, owner, { days: 2, trigger: "cron" });
 	expect(second).toMatchObject({
 		status: 200,
 		accepted: 0,
-		duplicates: 8,
-		empty: 2,
+		duplicates: 11,
+		empty: 3,
 		failed: 0,
+		fitSynced: 0,
 	});
+	expect(fetchMock).toHaveBeenCalledTimes(15);
 
 	fetchMock.mockClear();
 	fetchMock
@@ -489,12 +514,13 @@ test("UI sync endpoint and scheduled cron handler enforce auth, origin and confi
 	expect(await uiRes.json()).toMatchObject({
 		accepted: 0,
 		duplicates: 0,
-		empty: 5,
+		empty: 7,
 		failed: 0,
+		fitSynced: 0,
 		days: 1,
-		endpoints: 5,
+		endpoints: 7,
 	});
-	expect(fetchMock).toHaveBeenCalledTimes(6);
+	expect(fetchMock).toHaveBeenCalledTimes(8);
 	fetchMock
 		.mockResolvedValueOnce(new Response("test.token.cron"))
 		.mockResolvedValue(new Response(null, { status: 204 }));

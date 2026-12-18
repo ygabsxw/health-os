@@ -158,8 +158,12 @@ export type GarminDaySummary = {
 	stressAvg: number | null;
 	spo2Avg: number | null;
 	respirationAvg: number | null;
+	vo2Max: number | null;
+	steps: number | null;
+	activeCalories: number | null;
 	batteryCharged: number | null;
 	batteryDrained: number | null;
+	fitActivities: number;
 	activities: GarminActivitySummary[];
 };
 
@@ -169,16 +173,28 @@ export async function garminDaily(
 	to: string,
 	asOf: string,
 ): Promise<Map<string, GarminDaySummary>> {
-	const rows = await q<{ kind: string; day: string; payload: unknown }>(
-		`SELECT DISTINCT ON (kind, external_id) kind, external_id AS day, payload
+	const [rows, fitRows] = await Promise.all([
+		q<{ kind: string; day: string; payload: unknown }>(
+			`SELECT DISTINCT ON (kind, external_id) kind, external_id AS day, payload
  FROM health.raw_records
  WHERE source='garmin'
-  AND kind IN ('sleep','summary','battery','hrv','activities')
+  AND kind IN ('sleep','summary','battery','hrv','activities','oxygen','vo2')
   AND external_id BETWEEN $1 AND $2
   AND created_at<=$3::timestamptz
  ORDER BY kind, external_id, revision DESC`,
-		[from, to, asOf],
-	);
+			[from, to, asOf],
+		),
+		q<{ day: string }>(
+			`SELECT DISTINCT ON (external_id) payload->>'day' AS day
+ FROM health.raw_records
+ WHERE source='garmin'
+  AND kind='activity_hr'
+  AND payload->>'day' BETWEEN $1 AND $2
+  AND created_at<=$3::timestamptz
+ ORDER BY external_id, revision DESC`,
+			[from, to, asOf],
+		),
+	]);
 	const byDay = new Map<string, GarminDaySummary>();
 	const ensure = (day: string): GarminDaySummary => {
 		let item = byDay.get(day);
@@ -190,8 +206,12 @@ export async function garminDaily(
 				stressAvg: null,
 				spo2Avg: null,
 				respirationAvg: null,
+				vo2Max: null,
+				steps: null,
+				activeCalories: null,
 				batteryCharged: null,
 				batteryDrained: null,
+				fitActivities: 0,
 				activities: [],
 			};
 			byDay.set(day, item);
@@ -210,18 +230,50 @@ export async function garminDaily(
 				if (resp !== null) entry.respirationAvg = resp;
 				if (spo2 !== null) entry.spo2Avg = spo2;
 			}
+		} else if (row.kind === "oxygen") {
+			const obj = asRecord(row.payload);
+			if (!obj) continue;
+			const spo2 = bounded(obj.averageSpO2, 50, 100);
+			if (spo2 !== null) {
+				const entry = ensure(row.day);
+				if (entry.spo2Avg === null) entry.spo2Avg = spo2;
+			}
+		} else if (row.kind === "vo2") {
+			const item = Array.isArray(row.payload) ? row.payload[0] : row.payload;
+			const obj = asRecord(item);
+			if (!obj) continue;
+			const generic = asRecord(obj.generic);
+			const cycling = asRecord(obj.cycling);
+			const rowing = asRecord(obj.rowing);
+			const vo2Max =
+				bounded(generic?.vo2MaxPreciseValue, 10, 100) ??
+				bounded(generic?.vo2MaxValue, 10, 100) ??
+				bounded(cycling?.vo2MaxValue, 10, 100) ??
+				bounded(rowing?.vo2MaxValue, 10, 100);
+			if (vo2Max !== null) ensure(row.day).vo2Max = vo2Max;
 		} else if (row.kind === "summary") {
 			const obj = asRecord(row.payload);
 			if (!obj) continue;
 			const rhr = bounded(obj.restingHeartRate, 1e-6, 300);
 			const stress = bounded(obj.averageStressLevel, 0, 100);
 			const wakingResp = bounded(obj.avgWakingRespirationValue, 1e-6, 150);
-			if (rhr !== null || stress !== null || wakingResp !== null) {
+			const steps = bounded(obj.totalSteps, 0, 200000);
+			const activeCalories = bounded(obj.activeKilocalories, 0, 50000);
+			if (
+				rhr !== null ||
+				stress !== null ||
+				wakingResp !== null ||
+				steps !== null ||
+				activeCalories !== null
+			) {
 				const entry = ensure(row.day);
 				if (rhr !== null) entry.restingHeartRate = rhr;
 				if (stress !== null) entry.stressAvg = stress;
 				if (wakingResp !== null && entry.respirationAvg === null)
 					entry.respirationAvg = wakingResp;
+				if (steps !== null) entry.steps = Math.round(steps);
+				if (activeCalories !== null)
+					entry.activeCalories = Math.round(activeCalories);
 			}
 		} else if (row.kind === "battery") {
 			const item = Array.isArray(row.payload)
@@ -276,7 +328,20 @@ export async function garminDaily(
 			}
 		}
 	}
+	for (const fit of fitRows) {
+		if (fit.day) ensure(fit.day).fitActivities++;
+	}
 	return byDay;
+}
+
+export async function maxGarminHr(q: Query, asOf: string) {
+	const [row] = await q<{ max_hr: number | null }>(
+		`SELECT max((payload->>'maxHrObserved')::double precision) AS max_hr
+ FROM health.raw_records
+ WHERE source='garmin' AND kind='activity_hr' AND created_at<=$1::timestamptz`,
+		[asOf],
+	);
+	return bounded(row?.max_hr, 100, 240);
 }
 
 // Only daily deltas are confirmed. Do not infer a current level from them.

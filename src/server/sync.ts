@@ -4,9 +4,10 @@ import { readBody } from "../validation/batches.ts";
 import { isGarminConfigured, syncGarminBatch } from "./garmin.ts";
 import { HttpError, limiter, trustedRequest } from "./security.ts";
 
-const limit = limiter(6);
+const limit = limiter(12);
 const requestSchema = z.strictObject({
 	days: z.int().min(1).max(7).optional(),
+	offset: z.int().min(0).max(29).optional(),
 });
 
 function json(status: number, body: object) {
@@ -35,6 +36,7 @@ export async function runGarminUiSync(
 		const parsed = requestSchema.parse(raw);
 		const { status, ...counts } = await syncGarminBatch(db, owner, {
 			days: parsed.days ?? 2,
+			offset: parsed.offset ?? 0,
 			trigger: "manual",
 		});
 		return json(status, counts);
