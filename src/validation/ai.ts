@@ -24,6 +24,10 @@ export const aiToolName = z.enum([
 	"getHabitImpact",
 	"getSleepStatistics",
 	"getWorkoutProgress",
+	"getEnergyHistory",
+	"getTrainingCalendar",
+	"getMuscleReadiness",
+	"getNutritionSummary",
 ]);
 export type AiToolName = z.infer<typeof aiToolName>;
 
@@ -146,7 +150,7 @@ export const aiResponseSchema = z.strictObject({
 	facts: z.array(aiFact).max(12),
 	hypotheses: z.array(aiHypothesis).max(6),
 	actions: z.array(z.string().min(1).max(240)).max(6),
-	toolsUsed: z.array(aiToolName).max(5),
+	toolsUsed: z.array(aiToolName).max(aiToolName.options.length),
 	disclaimer: z.string().min(1).max(200),
 	quota: z
 		.strictObject({

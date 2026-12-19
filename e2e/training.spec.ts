@@ -84,7 +84,7 @@ test("training records, templates, editing and Apple reconciliation work in a br
 			'<HealthData><Workout workoutActivityType="HKWorkoutActivityTypeTraditionalStrengthTraining" startDate="2026-01-01 08:00:00 -0300" endDate="2026-01-01 08:45:00 -0300"/></HealthData>',
 		),
 	});
-	await expect(page.getByText(/1 atividades importadas/)).toBeVisible();
+	await expect(page.getByText(/1 atividade importada/)).toBeVisible();
 	await page
 		.getByLabel(/Sessão para Treino de força/)
 		.selectOption({ index: 1 });
@@ -95,6 +95,21 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	await page.getByRole("button", { name: "Desfazer vínculo" }).click();
 	await expect(
 		page.getByRole("button", { name: "Confirmar vínculo" }),
+	).toBeVisible();
+	await page.setViewportSize({ width: 390, height: 844 });
+	const xml = `<HealthData>${Array.from({ length: 51 }, (_, index) => `<Workout startDate="2025-03-01T00:${String(index).padStart(2, "0")}:00Z" endDate="2025-03-01T01:00:00Z"/>`).join("")}</HealthData>`;
+	const file = {
+		name: "export.xml",
+		mimeType: "application/xml",
+		buffer: Buffer.from(xml),
+	};
+	await page.locator("input[type=file]").setInputFiles(file);
+	await expect(page.getByText("51 atividades importadas.")).toBeVisible();
+	await page.getByRole("button", { name: "Próximas", exact: true }).click();
+	await expect(page.getByText("11–20 de 52")).toBeVisible();
+	await page.locator("input[type=file]").setInputFiles(file);
+	await expect(
+		page.getByText("Nenhuma atividade nova encontrada."),
 	).toBeVisible();
 	expect(methods).toEqual(["GET"]);
 });

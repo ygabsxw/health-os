@@ -339,3 +339,31 @@
 	height: 18px;
 	margin: 0;
 }
+@media print {
+	.lab header,
+	.lab nav,
+	.lab .actions,
+	.lab button,
+	.lab label {
+		display: none;
+	}
+	.lab,
+	.lab .workspace,
+	.lab .insights-table,
+	.lab table,
+	.lab th,
+	.lab td,
+	.lab p,
+	.lab h1,
+	.lab h2 {
+		color: black;
+		background: white;
+		overflow: visible;
+		min-width: 0;
+		max-width: 100%;
+		font-size: 10pt;
+	}
+	.lab tr {
+		break-inside: avoid;
+	}
+}

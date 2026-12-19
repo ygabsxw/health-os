@@ -2,10 +2,11 @@ import { z } from "zod";
 import { record } from "../db/checkins.ts";
 import type { Database } from "../db/connection.ts";
 import { compute, selection } from "../db/lab.ts";
+import { monitor } from "../db/monitor.ts";
 import { battery, garminDaily, maxGarminHr, status } from "../db/records.ts";
-import { loadUserMaxHr } from "../db/settings.ts";
-import { defaults, localDay, shift } from "../engines/contracts.ts";
-import { median } from "../engines/daily.ts";
+import { modelSettings, profile } from "../db/settings.ts";
+import { localDay, shift } from "../engines/contracts.ts";
+
 import { type Overview, summarize } from "../engines/overview.ts";
 import { readBody } from "../validation/batches.ts";
 import { entry } from "../validation/checkin.ts";
@@ -15,7 +16,10 @@ import { HttpError, limiter, trustedRequest } from "./security.ts";
 
 const reads = limiter(30),
 	writes = limiter(12);
-const range = z.strictObject({ end: z.iso.date().optional() });
+const range = z.strictObject({
+	end: z.iso.date().optional(),
+	days: z.enum(["30", "90", "180", "365"]).default("30"),
+});
 function json(value: object, code = 200) {
 	return Response.json(value, {
 		status: code,
@@ -46,43 +50,27 @@ export async function dashboard(
 		}
 		if (req.method !== "GET") throw new HttpError(405);
 		reads();
-		const end = range.parse(Object.fromEntries(url.searchParams)).end ?? today;
+		const params = range.parse(Object.fromEntries(url.searchParams));
+		const end = params.end ?? today;
 		if (end > today || end < "1900-02-01") throw new HttpError(400);
 		const data = await db<Overview>(owner, async (q) => {
-			const from = shift(end, -29);
-			const [{ models }, garminByDay, fitMaxHr, savedMaxHr] = await Promise.all(
-				[
-					selection(q),
-					garminDaily(q, from, end, at),
-					maxGarminHr(q, at),
-					loadUserMaxHr(q),
-				],
-			);
-			const envMaxHr = Number(process.env.USER_MAX_HR);
-			const observedHr = Math.max(
-				fitMaxHr ?? 0,
-				...[...garminByDay.values()].flatMap((g) =>
-					g.activities.map((a) => a.avgHr ?? 0),
-				),
-			);
-			const maxHr =
-				Number.isFinite(envMaxHr) && envMaxHr >= 120 && envMaxHr <= 230
-					? Math.round(envMaxHr)
-					: (savedMaxHr ??
-						(observedHr > 190 ? Math.min(220, Math.ceil(observedHr)) : 190));
-			const restMedian = median(
-				[...garminByDay.values()]
-					.map((g) => g.restingHeartRate)
-					.filter((n): n is number => n !== null && n < maxHr),
-			);
-			const cardioSettings = {
-				...defaults,
-				maxHr,
-				restHr: restMedian !== null ? Math.round(restMedian) : null,
-				banister: "first" as const,
-				references: { edwards: 100, exponential: 150, banister: 85 },
-			};
-			const { results, checkins } = await compute(
+			const from = shift(end, 1 - Number(params.days));
+			const [
+				{ models },
+				garminByDay,
+				fitMaxHr,
+				{ goals, displayName },
+				[schema],
+			] = await Promise.all([
+				selection(q),
+				garminDaily(q, from, end, at),
+				maxGarminHr(q, at),
+				profile(q),
+				q("SELECT to_regclass('health.sleep_revisions') IS NOT NULL AS ready"),
+			]);
+			const cardioSettings = modelSettings(goals, garminByDay, fitMaxHr);
+			const { maxHr } = cardioSettings;
+			const { results, checkins, edits, mornings } = await compute(
 				q,
 				owner,
 				from,
@@ -111,7 +99,17 @@ export async function dashboard(
 					garminByDay.get(r.day) ?? null,
 				);
 			});
+			await monitor(q, from, end, at, days);
+			for (const d of days as Overview["days"]) {
+				d.edit = edits.get(d.day);
+				const m = mornings.get(d.day);
+				if (m) d.morning = { energy: m.energy, fatigue: m.fatigue };
+			}
 			return {
+				goals,
+				displayName,
+				maxHr,
+				sleepReady: Boolean(schema?.ready),
 				today,
 				at,
 				zone: timezone,

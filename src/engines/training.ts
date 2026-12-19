@@ -11,6 +11,17 @@ export const muscles: Record<z.infer<typeof muscle>, string> = {
 	glutes: "Glúteos",
 	hamstrings: "Posteriores de coxa",
 	calves: "Panturrilhas",
+	frontDelts: "Deltoide anterior",
+	sideDelts: "Deltoide lateral",
+	rearDelts: "Deltoide posterior",
+	triceps: "Tríceps",
+	biceps: "Bíceps",
+	forearms: "Antebraços e pegada",
+	lats: "Dorsais",
+	traps: "Trapézio",
+	lumbar: "Lombar",
+	adductors: "Adutores",
+	abductors: "Abdutores",
 };
 export const anterior = ["chest", "shoulders", "arms", "abs", "quads"] as const;
 export const posterior = ["back", "glutes", "hamstrings", "calves"] as const;
@@ -92,8 +103,11 @@ export function trainingSummary(sessions: Workout[], asOf: number) {
 			const weight =
 				set.rir === undefined ? 1 : ([1.5, 1.3, 1.1, 1][set.rir] ?? 0.7);
 			const roles = [
-				[set.muscle, 1],
-				[set.secondary === set.muscle ? undefined : set.secondary, 0.5],
+				[set.muscle, set.coefficient ?? 1],
+				[
+					set.secondary === set.muscle ? undefined : set.secondary,
+					set.secondaryCoefficient ?? 0.5,
+				],
 			] as const;
 			for (const [key, coefficient] of roles) {
 				if (!key) continue;
@@ -146,5 +160,42 @@ export function relativeVolumes(
 	return [...exerciseVolumes(session)].map(([key, { exercise, volume }]) => {
 		const reference = maxima.get(key);
 		return { exercise, volume, ratio: reference ? volume / reference : null };
+	});
+}
+
+export function roundStats(
+	workout: Extract<Workout, { kind: "jiu" }>,
+	session: import("./contracts.ts").Session,
+) {
+	let start = workout.roundOffset ?? 0;
+	const samples = session.samples.flatMap((s) =>
+		s.artifact || s.bpm === null ? [] : [{ second: s.second, bpm: s.bpm }],
+	);
+	return workout.rounds.map((round) => {
+		const end = start + round.seconds;
+		const points = samples.filter((s) => s.second >= start && s.second <= end);
+		const complete =
+			(points[0]?.second ?? Infinity) - start <= 5 &&
+			end - (points.at(-1)?.second ?? -Infinity) <= 5 &&
+			points.every(
+				(s, i) => !i || s.second - (points[i - 1]?.second ?? 0) <= 30,
+			);
+		const recovery = samples.find(
+			(s) =>
+				s.second >= end + 60 && s.second <= end + Math.min(65, round.rest ?? 0),
+		);
+		const final = points.at(-1);
+		const result = {
+			start,
+			end,
+			rest: round.rest,
+			average: complete
+				? Math.round(points.reduce((sum, s) => sum + s.bpm, 0) / points.length)
+				: null,
+			peak: complete ? Math.max(...points.map((s) => s.bpm)) : null,
+			hrr: complete && final && recovery ? final.bpm - recovery.bpm : null,
+		};
+		start = end + (round.rest ?? 0);
+		return result;
 	});
 }

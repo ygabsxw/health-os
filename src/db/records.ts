@@ -43,34 +43,40 @@ export async function raw(
 	return rows.length ? id : null;
 }
 export async function writeApple(q: Query, job: Job, records: Sample[]) {
-	let accepted = 0;
-	for (const r of records) {
-		const id = await raw(
-			q,
-			job,
-			`apple:${r.source}`,
-			r.metric,
-			r.externalId ?? sha(canonical(r)),
-			r,
-		);
-		if (!id) continue;
-		await q(
-			`INSERT INTO health.samples(owner_id,raw_id,metric,observed_at,ended_at,local_day,unit,value)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-			[
-				job.owner,
-				id,
-				r.metric,
-				r.start,
-				r.end,
-				r.start.slice(0, 10),
-				r.unit,
-				r.value,
-			],
-		);
-		accepted++;
-	}
-	return accepted;
+	// Both the shortcut and the XML importer may write the same sample concurrently.
+	await q("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
+		`${job.owner}:apple:records`,
+	]);
+	const batch = records.map((payload, seq) => {
+		const digest = sha(canonical(payload));
+		return {
+			seq,
+			source: `apple:${payload.source}`,
+			kind: payload.metric,
+			external_id: payload.externalId ?? digest,
+			digest,
+			payload,
+		};
+	});
+	const inserted = await q(
+		`WITH incoming AS (
+ SELECT DISTINCT ON(source,kind,external_id,digest) * FROM jsonb_to_recordset($3::jsonb)
+ AS b(seq int,source text,kind text,external_id text,digest text,payload jsonb)
+ ORDER BY source,kind,external_id,digest,seq
+ ), fresh AS (
+ SELECT b.* FROM incoming b WHERE NOT EXISTS(SELECT FROM health.raw_records r WHERE r.owner_id=$1 AND r.source=b.source AND r.kind=b.kind AND r.external_id=b.external_id AND r.digest=b.digest)
+ ), saved AS (
+ INSERT INTO health.raw_records(owner_id,id,job_id,source,kind,external_id,revision,digest,payload)
+ SELECT $1,gen_random_uuid(),$2,b.source,b.kind,b.external_id,
+ coalesce((SELECT max(r.revision) FROM health.raw_records r WHERE r.owner_id=$1 AND r.source=b.source AND r.kind=b.kind AND r.external_id=b.external_id),0)
+ + row_number() OVER(PARTITION BY b.source,b.kind,b.external_id ORDER BY b.seq), b.digest,b.payload FROM fresh b
+ RETURNING owner_id,id,kind,payload
+ )
+ INSERT INTO health.samples(owner_id,raw_id,metric,observed_at,ended_at,local_day,unit,value)
+ SELECT owner_id,id,kind,(payload->>'start')::timestamptz,(payload->>'end')::timestamptz,left(payload->>'start',10)::date,payload->>'unit',(payload->>'value')::float FROM saved RETURNING raw_id`,
+		[job.owner, job.id, JSON.stringify(batch)],
+	);
+	return inserted.length;
 }
 export async function finish(
 	q: Query,

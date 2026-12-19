@@ -6,6 +6,8 @@ const session = {
 	startedAt: z.iso.datetime({ offset: true }),
 	minutes: z.int().min(1).max(720),
 	rpe: rating.optional(),
+	notes: z.string().trim().max(600).optional(),
+	activeSeconds: z.int().min(0).max(43200).optional(),
 };
 export const muscle = z.enum([
 	"chest",
@@ -17,6 +19,17 @@ export const muscle = z.enum([
 	"glutes",
 	"hamstrings",
 	"calves",
+	"frontDelts",
+	"sideDelts",
+	"rearDelts",
+	"triceps",
+	"biceps",
+	"forearms",
+	"lats",
+	"traps",
+	"lumbar",
+	"adductors",
+	"abductors",
 ]);
 const strengthSet = z.strictObject({
 	exercise: z.string().trim().min(1).max(80),
@@ -26,6 +39,9 @@ const strengthSet = z.strictObject({
 	warmup: z.boolean(),
 	muscle: muscle.optional(),
 	secondary: muscle.optional(),
+	coefficient: z.number().min(0).max(1).optional(),
+	secondaryCoefficient: z.number().min(0).max(1).optional(),
+	stabilizer: muscle.optional(),
 	side: z.enum(["both", "left", "right"]).optional(),
 	rest: z.int().min(0).max(1800).optional(),
 	rpe: rating.optional(),
@@ -45,9 +61,16 @@ export const workout = z
 			...session,
 			kind: z.literal("jiu"),
 			gear: z.enum(["gi", "nogi"]),
-			practice: z.enum(["technique", "sparring", "competition"]),
+			practice: z.enum([
+				"technique",
+				"sparring",
+				"competition",
+				"drills",
+				"mixed",
+			]),
+			roundOffset: z.int().nonnegative().max(43200).optional(),
 			rounds: z.array(round).max(50),
-			regions: z.array(muscle).max(9).optional(),
+			regions: z.array(muscle).max(24).optional(),
 			sensor: z.string().trim().max(60).optional(),
 			signal: z.enum(["good", "partial", "poor"]).optional(),
 		}),
@@ -55,8 +78,17 @@ export const workout = z
 	.refine(
 		(input) =>
 			input.kind !== "jiu" ||
-			input.rounds.reduce((total, r) => total + r.seconds + (r.rest ?? 0), 0) <=
+			(input.roundOffset ?? 0) +
+				input.rounds.reduce(
+					(total, r) => total + r.seconds + (r.rest ?? 0),
+					0,
+				) <=
 				input.minutes * 60,
+	)
+	.refine(
+		(input) =>
+			input.activeSeconds === undefined ||
+			input.activeSeconds <= input.minutes * 60,
 	);
 
 export type Workout = z.infer<typeof workout>;

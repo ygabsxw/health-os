@@ -1,5 +1,6 @@
 import { SaxesParser } from "saxes";
 import type { Sample } from "../validation/batches.ts";
+import { healthXml } from "./health-zip.ts";
 
 export type AppleMetricName = Sample["metric"];
 
@@ -7,6 +8,7 @@ export type AppleMetricsXmlOptions = {
 	fromDay?: string;
 	onlyWatch?: boolean;
 	maxRecords?: number;
+	onBatch?: (samples: Sample[]) => Promise<void>;
 	nowMs?: number;
 };
 
@@ -71,7 +73,9 @@ export async function parseAppleHealthMetricsXml(
 	}
 	const fromDay = options.fromDay;
 	const onlyWatch = options.onlyWatch ?? false;
-	const maxRecords = options.maxRecords ?? 10000;
+	const send = options.onBatch;
+	const maxRecords = options.maxRecords ?? (send ? Infinity : 10000);
+	let processed = 0;
 	const nowMs = options.nowMs ?? Date.now();
 
 	const parser = new SaxesParser();
@@ -120,6 +124,7 @@ export async function parseAppleHealthMetricsXml(
 			!start ||
 			!end ||
 			Date.parse(end) < Date.parse(start) ||
+			Date.parse(end) - Date.parse(start) > 86400000 ||
 			Date.parse(end) > nowMs + 300_000
 		) {
 			skipped++;
@@ -132,6 +137,15 @@ export async function parseAppleHealthMetricsXml(
 		}
 
 		let val = Number(attributes.value);
+		const unit = attributes.unit;
+		if (unit && unit !== spec.unit) {
+			if (spec.metric === "activeEnergy" && unit === "kJ") val /= 4.184;
+			else if (spec.metric === "hrvSDNN" && unit === "s") val *= 1000;
+			else if (!(unit === "bpm" && spec.unit === "count/min")) {
+				skipped++;
+				return;
+			}
+		}
 		if (!Number.isFinite(val)) {
 			skipped++;
 			return;
@@ -151,7 +165,7 @@ export async function parseAppleHealthMetricsXml(
 
 		const source = sourceRaw.slice(0, 80);
 		const identity = JSON.stringify([spec.metric, start, end, val, source]);
-		if (seen.has(identity) || pending.length >= maxRecords) {
+		if (seen.has(identity) || processed + pending.length >= maxRecords) {
 			skipped++;
 			return;
 		}
@@ -169,12 +183,44 @@ export async function parseAppleHealthMetricsXml(
 		});
 	});
 
-	if (typeof input === "string") {
-		parser.write(input);
-		parser.close();
-	} else {
-		const reader = input
-			.stream()
+	const records: Sample[] = [];
+	const encoder = new TextEncoder();
+	async function flush(final = false) {
+		while (pending.length >= 200 || (final && pending.length)) {
+			const next = await Promise.all(
+				pending.splice(0, 200).map(async (item) => {
+					const digest = await crypto.subtle.digest(
+						"SHA-256",
+						encoder.encode(item.identity),
+					);
+					const externalId = Array.from(new Uint8Array(digest), (b) =>
+						b.toString(16).padStart(2, "0"),
+					).join("");
+					countsByMetric[item.sample.metric]++;
+					if (send) seen.delete(item.identity);
+					return { ...item.sample, externalId };
+				}),
+			);
+			if (send) await send(next);
+			else records.push(...next);
+			processed += next.length;
+		}
+	}
+	if (typeof input === "string") parser.write(input);
+	else {
+		const bytes = new Uint8Array(await input.slice(0, 2).arrayBuffer());
+		const stream = async () =>
+			bytes[0] === 80 && bytes[1] === 75
+				? healthXml(input, 512 * 1024 * 1024)
+				: input.stream();
+		// Validate the entire document and archive CRC before any network writes.
+		if (send)
+			await parseAppleHealthMetricsXml(input, {
+				...options,
+				onBatch: undefined,
+				maxRecords: 0,
+			});
+		const reader = (await stream())
 			.pipeThrough(new TextDecoderStream("utf-8", { fatal: true }))
 			.getReader();
 		try {
@@ -182,27 +228,14 @@ export async function parseAppleHealthMetricsXml(
 				const chunk = await reader.read();
 				if (chunk.done) break;
 				parser.write(chunk.value);
+				if (send) await flush();
 			}
-			parser.close();
 		} finally {
 			await reader.cancel().catch(() => {});
 			reader.releaseLock();
 		}
 	}
-
-	const records: Sample[] = [];
-	const encoder = new TextEncoder();
-	for (const item of pending) {
-		const digest = await crypto.subtle.digest(
-			"SHA-256",
-			encoder.encode(item.identity),
-		);
-		const externalId = Array.from(new Uint8Array(digest), (b) =>
-			b.toString(16).padStart(2, "0"),
-		).join("");
-		records.push({ ...item.sample, externalId });
-		countsByMetric[item.sample.metric]++;
-	}
-
+	parser.close();
+	await flush(true);
 	return { records, skipped, countsByMetric };
 }

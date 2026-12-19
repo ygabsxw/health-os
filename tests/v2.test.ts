@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { expect, test, vi } from "vitest";
 import { backup, decrypt, restore } from "../scripts/backup.ts";
 import { publicFoods } from "../src/data/foods.ts";
+import { saveAiConsent } from "../src/db/ai.ts";
 import type { Database, Query } from "../src/db/connection.ts";
 import { parseMealTranscript } from "../src/engines/nutrition-parser.ts";
 import { parseAppleHealthMetricsXml } from "../src/integrations/apple-xml.ts";
@@ -31,7 +32,7 @@ async function loadSchema(upTo = "999") {
 	return parts.join("\n");
 }
 
-const fullSchema = await loadSchema();
+const fullSchema = await loadSchema("010_settings.sql");
 const v8Schema = await loadSchema("009_ai.sql");
 
 function connect(pg: PGlite, admin = false): Database {
@@ -169,7 +170,7 @@ test("nutritionBarcode and nutritionPhoto enforce auth, consent, redirects and c
 			).status,
 		).toBe(503);
 
-		// 2. Photo works directly when Gemini key is configured, and falls back when unconfigured
+		// Photo needs category and provider authorization in addition to per-image confirmation
 		const sampleBase64 = Buffer.from(
 			"synthetic-jpeg-image-payload-123456",
 		).toString("base64");
@@ -190,12 +191,38 @@ test("nutritionBarcode and nutritionPhoto enforce auth, consent, redirects and c
 		).json();
 		expect(unconfiguredPhoto).toMatchObject({
 			mode: "unavailable",
-			reason: "provider_unconfigured",
+			reason: "consent_required",
 		});
 		expect(visionSpy).not.toHaveBeenCalled();
 
 		vi.stubEnv("AI_GEMINI_API_KEY", "test-gemini-vision-key");
 
+		await db(owner, (q) =>
+			saveAiConsent(q, owner, {
+				previous: 0,
+				enabled: true,
+				provider: "gemini",
+				model: null,
+				categories: ["nutrition"],
+				dailyLimit: 2,
+			}),
+		);
+		const photo = () =>
+			nutritionPhoto(
+				makeReq("POST", "/api/nutrition/photo", {
+					mimeType: "image/jpeg",
+					imageBase64: sampleBase64,
+					consentPhoto: true,
+				}),
+				db,
+				async () => owner,
+				now,
+				visionSpy,
+			);
+		vi.stubEnv("AI_GEMINI_PRIVATE_CONTRACT", "false");
+		expect(await (await photo()).json()).toMatchObject({ mode: "unavailable" });
+		expect(visionSpy).not.toHaveBeenCalled();
+		vi.stubEnv("AI_GEMINI_PRIVATE_CONTRACT", "true");
 		const geminiVision = vi.fn<typeof fetch>(async () =>
 			Response.json({
 				candidates: [

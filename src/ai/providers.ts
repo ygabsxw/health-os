@@ -52,7 +52,11 @@ export function defaultModelFor(provider: AiProvider): string {
 export function isProviderConfigured(provider: AiProvider): boolean {
 	switch (provider) {
 		case "gemini":
-			return Boolean(process.env.AI_GEMINI_API_KEY?.trim());
+			// An API key alone cannot identify a data-processing agreement. Free Gemini is never eligible.
+			return (
+				process.env.AI_GEMINI_PRIVATE_CONTRACT === "true" &&
+				Boolean(process.env.AI_GEMINI_API_KEY?.trim())
+			);
 		case "groq":
 			return Boolean(process.env.AI_GROQ_API_KEY?.trim());
 		case "openrouter":

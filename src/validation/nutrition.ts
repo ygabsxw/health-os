@@ -5,13 +5,26 @@ export const nutrientLabels = {
 	protein: "Proteínas",
 	carbs: "Carboidratos",
 	fat: "Gorduras",
+	fiber: "Fibras",
+	sodium: "Sódio",
+	calcium: "Cálcio",
+	iron: "Ferro",
+	potassium: "Potássio",
+	vitaminC: "Vitamina C",
 };
+const mineral = z.number().min(0).max(100000).nullable().optional();
 const macro = z.number().min(0).max(100).nullable();
 export const nutrients = z.strictObject({
 	kcal: z.number().min(0).max(1000).nullable(),
 	protein: macro,
 	carbs: macro,
 	fat: macro,
+	fiber: macro.optional(),
+	sodium: mineral,
+	calcium: mineral,
+	iron: mineral,
+	potassium: mineral,
+	vitaminC: mineral,
 });
 export type Nutrients = z.infer<typeof nutrients>;
 export const food = z
@@ -19,6 +32,13 @@ export const food = z
 		name: z.string().trim().min(1).max(100),
 		source: z.string().trim().min(1).max(120),
 		per100: nutrients,
+		aliases: z.string().trim().max(180).optional(),
+		serving: z
+			.strictObject({
+				name: z.string().trim().min(1).max(40),
+				grams: z.number().positive().max(10000),
+			})
+			.optional(),
 	})
 	.refine((value) =>
 		Object.values(value.per100).some((amount) => amount !== null),
@@ -29,9 +49,11 @@ const reference = z.strictObject({
 	foodRevision: z.int().positive(),
 	grams: z.number().min(0.000001).max(10000),
 });
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const meal = z.strictObject({
 	name: z.string().trim().min(1).max(80),
 	day: z.iso.date(),
+	time: clock.optional(),
 	items: z.array(reference).min(1).max(40),
 });
 export type MealInput = z.infer<typeof meal>;
@@ -42,7 +64,8 @@ const recipe = z.strictObject({
 });
 const habitTime = {
 	day: z.iso.date(),
-	time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+	time: clock,
+	note: z.string().trim().max(300).optional(),
 };
 const water = z.strictObject({
 	...habitTime,
@@ -50,12 +73,60 @@ const water = z.strictObject({
 });
 const creatine = z.strictObject({
 	...habitTime,
+	reminder: clock.optional(),
 	amount: z.number().min(0).max(100),
 });
-const waterGoal = z.strictObject({ amount: z.int().min(0).max(10000) });
+const supplement = z.strictObject({
+	...habitTime,
+	name: z.string().trim().min(1).max(60),
+	unit: z.string().trim().min(1).max(20),
+	amount: z.number().min(0).max(100000),
+	reminder: clock.optional(),
+});
+const weight = z.number().positive().max(500);
+const volume = z.number().min(0).max(30000);
+const sweat = z.strictObject({
+	...habitTime,
+	activity: z.string().trim().min(1).max(80),
+	environment: z.string().trim().max(80),
+	minutes: z.number().positive().max(1440),
+	before: weight,
+	after: weight,
+	drink: volume,
+	urine: volume,
+});
+const waterGoal = z.strictObject({
+	shortcuts: z.array(z.int().positive().max(10000)).min(1).max(4).optional(),
+	amount: z.int().min(0).max(10000),
+});
 export const waterGoalId = "5b2ba83f-74d1-4a17-a72d-4663bf78f06a";
 const identity = { id: z.uuid(), previous: z.int().min(0).max(2147483646) };
 export const nutritionCommand = z.discriminatedUnion("kind", [
+	z.strictObject({
+		kind: z.literal("remove"),
+		...identity,
+		value: z.strictObject({
+			target: z.enum([
+				"meal",
+				"recipe",
+				"water",
+				"creatine",
+				"supplement",
+				"sweat",
+			]),
+		}),
+	}),
+	z.strictObject({
+		kind: z.literal("supplement"),
+		...identity,
+		value: supplement,
+	}),
+	z.strictObject({ kind: z.literal("sweat"), ...identity, value: sweat }),
+	z.strictObject({
+		kind: z.literal("favorite"),
+		...identity,
+		value: z.strictObject({ active: z.boolean() }),
+	}),
 	z.strictObject({ kind: z.literal("food"), ...identity, value: food }),
 	z.strictObject({ kind: z.literal("meal"), ...identity, value: meal }),
 	z.strictObject({ kind: z.literal("recipe"), ...identity, value: recipe }),
@@ -77,11 +148,15 @@ export type MealRecord = Omit<MealInput, "items"> & {
 };
 export type RecipeRecord = Omit<z.infer<typeof recipe>, "items"> &
 	Pick<MealRecord, "id" | "revision" | "items">;
-export type HabitRecord = (z.infer<typeof water> | z.infer<typeof creatine>) & {
-	kind: "water" | "creatine";
-	id: string;
-	revision: number;
-};
+type Saved = { id: string; revision: number };
+export type FavoriteRecord = Saved & { active: boolean };
+export type SweatRecord = Saved & z.infer<typeof sweat>;
+export type HabitRecord = Saved &
+	(
+		| (z.infer<typeof water> & { kind: "water" })
+		| (z.infer<typeof creatine> & { kind: "creatine" })
+		| (z.infer<typeof supplement> & { kind: "supplement" })
+	);
 export type WaterGoalRecord = z.infer<typeof waterGoal> & {
 	id: string;
 	revision: number;
@@ -93,6 +168,13 @@ export type NutritionLibrary = {
 	foods: FoodRecord[];
 	meals: MealRecord[];
 	tools?: boolean;
+	advanced?: boolean;
+	history?: MealRecord[];
+	favorites?: FavoriteRecord[];
+	sweat?: SweatRecord[];
+	goals?: Partial<Record<keyof Nutrients, number | null>> & {
+		waterMl?: number;
+	};
 	recipes?: RecipeRecord[];
 	habits?: HabitRecord[];
 	waterGoal?: WaterGoalRecord | null;

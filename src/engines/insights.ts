@@ -2,6 +2,13 @@ import type { ReportDay } from "../validation/insights.ts";
 import { shift } from "./contracts.ts";
 
 export const reportMetrics = {
+	strain: { name: "Strain médio", unit: "/ 21" },
+	volumeKg: { name: "Volume de musculação", unit: "kg × rep." },
+	workingSets: { name: "Séries sem aquecimento", unit: "séries" },
+	battery: { name: "Bateria Health OS · último cálculo diário", unit: "%" },
+	weightKg: { name: "Peso", unit: "kg" },
+	waistCm: { name: "Cintura", unit: "cm" },
+	bodyFatPct: { name: "Gordura corporal", unit: "%" },
 	sleepMinutes: { name: "Sono médio", unit: "min" },
 	energy: { name: "Energia média", unit: "/ 10" },
 	fatigue: { name: "Fadiga média", unit: "/ 10" },
@@ -14,7 +21,7 @@ export const reportMetrics = {
 } as const;
 export type Metric = keyof typeof reportMetrics;
 export function average(days: ReportDay[], key: Metric) {
-	const known = days.flatMap((day) => (day[key] === null ? [] : [day[key]]));
+	const known = days.flatMap((day) => (day[key] == null ? [] : [day[key]]));
 	return {
 		value: known.length
 			? known.reduce((sum, n) => sum + n, 0) / known.length
@@ -67,7 +74,7 @@ export function association(
 	const pairs = days.flatMap((day) => {
 		const a = day[x],
 			b = byDate.get(shift(day.day, lag))?.[y];
-		return a !== null && b != null ? [{ day: day.day, x: a, y: b }] : [];
+		return a != null && b != null ? [{ day: day.day, x: a, y: b }] : [];
 	});
 	const n = pairs.length;
 	const value = n >= 10 ? spearman(pairs) : null;

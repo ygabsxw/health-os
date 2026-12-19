@@ -2,6 +2,7 @@ import { z } from "zod";
 import { publicFoods } from "../data/foods.ts";
 import type { Database, Query } from "../db/connection.ts";
 import { canonical } from "../db/records.ts";
+import { profile } from "../db/settings.ts";
 import { localDay, shift } from "../engines/contracts.ts";
 import { snapshotItem } from "../engines/nutrition.ts";
 import { readBody } from "../validation/batches.ts";
@@ -26,15 +27,34 @@ function json(body: object, status = 200) {
 	});
 }
 async function save(q: Query, owner: string, input: NutritionCommand) {
-	const { id, kind, previous, value } = input;
+	const { id, previous, value } = input;
+	const kind = input.kind === "remove" ? input.value.target : input.kind;
 	await q("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
 		`${owner}:nutrition:${kind}:${id}`,
 	]);
-	const [current] = await q<{ revision: number; body: object }>(
-		"SELECT revision,body FROM health.nutrition_history WHERE id=$1 AND kind=$2 ORDER BY revision DESC LIMIT 1",
+	const [current] = await q<{
+		revision: number;
+		body: object;
+		day: string | null;
+	}>(
+		"SELECT revision,body,day::text FROM health.nutrition_history WHERE id=$1 AND kind=$2 ORDER BY revision DESC LIMIT 1",
 		[id, kind],
 	);
 	let body: object = value;
+	if (input.kind === "remove") {
+		if (!current) throw new HttpError(409);
+		body = { removed: true };
+	} else if (current && "removed" in current.body) throw new HttpError(409);
+	if (
+		input.kind === "favorite" &&
+		!publicFoods.some((food) => food.id === id)
+	) {
+		const [found] = await q(
+			"SELECT 1 FROM health.nutrition_history WHERE kind='food' AND id=$1 LIMIT 1",
+			[id],
+		);
+		if (!found) throw new HttpError(409);
+	}
 	if (input.kind === "food" && publicFoods.some((food) => food.id === id))
 		throw new HttpError(409);
 	if (input.kind === "meal" || input.kind === "recipe") {
@@ -79,7 +99,11 @@ async function save(q: Query, owner: string, input: NutritionCommand) {
 			kind,
 			id,
 			revision,
-			"day" in input.value ? input.value.day : null,
+			input.kind === "remove"
+				? current?.day
+				: "day" in input.value
+					? input.value.day
+					: null,
 			encoded,
 		],
 	);
@@ -108,7 +132,7 @@ export async function nutrition(
 			return json(
 				await db(owner, async (q) => {
 					const [schema] = await q(
-						"SELECT to_regclass('health.nutrition_history') IS NOT NULL AS ready, to_regclass('health.nutrition_habit_days') IS NOT NULL AS tools",
+						"SELECT to_regclass('health.nutrition_history') IS NOT NULL AS ready, to_regclass('health.nutrition_habit_days') IS NOT NULL AS tools, to_regclass('health.nutrition_activity_days') IS NOT NULL AS advanced",
 					);
 					const ready = !!schema?.ready;
 					if (!ready)
@@ -138,11 +162,11 @@ export async function nutrition(
 					}>(
 						`
      SELECT n.id,n.revision,n.body FROM health.nutrition_history n
-     WHERE n.kind='meal' AND n.day=$1
+     WHERE n.kind='meal' AND n.day BETWEEN $1 AND $2 AND NOT (n.body ? 'removed')
      AND NOT EXISTS (SELECT 1 FROM health.nutrition_history later
       WHERE later.owner_id=n.owner_id AND later.kind=n.kind AND later.id=n.id AND later.revision>n.revision)
      ORDER BY n.day DESC,n.created_at DESC,n.id`,
-						[selected],
+						[shift(selected, -6), selected],
 					);
 					const foods: FoodRecord[] = foodRows.map((row) => ({
 						...row.body,
@@ -164,8 +188,8 @@ export async function nutrition(
 							}>(
 								`
                      SELECT n.id,n.kind,n.revision,n.body FROM health.nutrition_history n
-                     WHERE (n.kind IN ('recipe','waterGoal') OR (n.kind IN ('water','creatine') AND n.day BETWEEN $1 AND $2))
-                     AND NOT EXISTS (SELECT 1 FROM health.nutrition_history later
+                     WHERE (n.kind IN ('recipe','waterGoal','favorite') OR (n.kind IN ('water','creatine','supplement','sweat') AND n.day BETWEEN $1 AND $2))
+                     AND NOT (n.body ? 'removed') AND NOT EXISTS (SELECT 1 FROM health.nutrition_history later
                       WHERE later.owner_id=n.owner_id AND later.kind=n.kind AND later.id=n.id AND later.revision>n.revision)
                      ORDER BY n.created_at DESC,n.id`,
 								[shift(selected, -89), selected],
@@ -179,13 +203,25 @@ export async function nutrition(
 							revision: row.revision,
 						})) as RecipeRecord[];
 					const habits = extras
-						.filter((row) => row.kind === "water" || row.kind === "creatine")
+						.filter(
+							(row) =>
+								row.kind === "water" ||
+								row.kind === "creatine" ||
+								row.kind === "supplement",
+						)
 						.map((row) => ({
 							...row.body,
 							kind: row.kind,
 							id: row.id,
 							revision: row.revision,
 						})) as HabitRecord[];
+					const records = (kind: string) =>
+						extras
+							.filter((row) => row.kind === kind)
+							.map(({ body, id, revision }) => ({ ...body, id, revision }));
+					const { protein, carbs, fat, caloriesKcal, waterMl } = (
+						await profile(q)
+					).goals;
 					const goal = extras.find((row) => row.kind === "waterGoal");
 					const waterGoal = goal
 						? ({
@@ -200,7 +236,12 @@ export async function nutrition(
 						tools,
 						canSave: maySave(),
 						foods,
-						meals,
+						advanced: !!schema?.advanced,
+						favorites: records("favorite"),
+						sweat: records("sweat"),
+						goals: { protein, carbs, fat, kcal: caloriesKcal, waterMl },
+						meals: meals.filter((item) => item.day === selected),
+						history: meals.filter((item) => item.day !== selected),
 						recipes,
 						habits,
 						waterGoal,

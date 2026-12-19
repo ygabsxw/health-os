@@ -20,34 +20,29 @@ const tables = [
 	"ai_events",
 	"user_settings",
 	"body_measurements",
+	"journal_revisions",
+	"energy_runs",
+	"energy_selections",
+	"sleep_revisions",
 ] as const;
+const counts = [4, 6, 7, 8, 9, 10, 11, 13, 15, 16, 18, 19];
 const magic = Buffer.from("HOS1");
 const limit = 64 * 1024 * 1024;
 
 async function availableTables(q: Query) {
-	const [schema] = await q(
-		"SELECT to_regclass('health.algorithm_runs') IS NOT NULL AS lab, to_regclass('health.checkins') IS NOT NULL AS journal, to_regclass('health.workouts') IS NOT NULL AS workouts, to_regclass('health.training_history') IS NOT NULL AS training, to_regclass('health.nutrition_history') IS NOT NULL AS nutrition, to_regclass('health.diary_entries') IS NOT NULL AS diary, to_regclass('health.ai_consents') IS NOT NULL AND to_regclass('health.ai_events') IS NOT NULL AS ai, to_regclass('health.user_settings') IS NOT NULL AND to_regclass('health.body_measurements') IS NOT NULL AS settings",
+	const present = await q<{ name: string; ready: boolean }>(
+		"SELECT name,to_regclass('health.'||name) IS NOT NULL AS ready FROM unnest($1::text[]) AS items(name)",
+		[tables],
 	);
-	return tables.slice(
-		0,
-		schema?.settings
-			? 15
-			: schema?.ai
-				? 13
-				: schema?.diary
-					? 11
-					: schema?.nutrition
-						? 10
-						: schema?.training
-							? 9
-							: schema?.workouts
-								? 8
-								: schema?.journal
-									? 7
-									: schema?.lab
-										? 6
-										: 4,
+	const available = tables.filter((t) =>
+		present.some((p) => p.name === t && p.ready),
 	);
+	if (
+		!counts.includes(available.length) ||
+		available.some((t, i) => t !== tables[i])
+	)
+		throw Error("incomplete_schema");
+	return available;
 }
 async function snapshot(q: Query, owner: string) {
 	const entries = [];
@@ -58,11 +53,13 @@ async function snapshot(q: Query, owner: string) {
 				? "raw_id,metric"
 				: table === "nutrition_history"
 					? "kind,id,revision"
-					: table === "diary_entries"
-						? "day,revision"
-						: table === "ai_consents" || table === "user_settings"
-							? "revision"
-							: "id";
+					: table === "journal_revisions"
+						? "id,revision"
+						: table === "sleep_revisions" || table === "diary_entries"
+							? "day,revision"
+							: table === "ai_consents" || table === "user_settings"
+								? "revision"
+								: "id";
 		const [result] = await q<{ data: string }>(
 			`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY ${order}),'[]')::text AS data FROM health.${table} t WHERE owner_id=$1`,
 			[owner],
@@ -82,24 +79,7 @@ export async function backup(q: Query, owner: string, key: Buffer) {
 			csv.push([r.metric, r.local_day, r.value, r.unit].join(","));
 	}
 	const content = JSON.stringify({
-		version:
-			entries.length === 4
-				? 1
-				: entries.length === 6
-					? 2
-					: entries.length === 7
-						? 3
-						: entries.length === 8
-							? 4
-							: entries.length === 9
-								? 5
-								: entries.length === 10
-									? 6
-									: entries.length === 11
-										? 7
-										: entries.length === 13
-											? 8
-											: 9,
+		version: counts.indexOf(entries.length) + 1,
 		owner,
 		entries,
 		csv: csv.join("\n"),
@@ -123,17 +103,7 @@ export function decrypt(bytes: Buffer, key: Buffer, owner: string) {
 	]);
 	const manifest = z
 		.strictObject({
-			version: z.union([
-				z.literal(1),
-				z.literal(2),
-				z.literal(3),
-				z.literal(4),
-				z.literal(5),
-				z.literal(6),
-				z.literal(7),
-				z.literal(8),
-				z.literal(9),
-			]),
+			version: z.int().min(1).max(counts.length),
 			owner: z.literal(owner),
 			entries: z
 				.array(
@@ -147,26 +117,7 @@ export function decrypt(bytes: Buffer, key: Buffer, owner: string) {
 			csv: z.string(),
 		})
 		.parse(JSON.parse(plain.toString()));
-	if (
-		manifest.entries.length !==
-		(manifest.version === 1
-			? 4
-			: manifest.version === 2
-				? 6
-				: manifest.version === 3
-					? 7
-					: manifest.version === 4
-						? 8
-						: manifest.version === 5
-							? 9
-							: manifest.version === 6
-								? 10
-								: manifest.version === 7
-									? 11
-									: manifest.version === 8
-										? 13
-										: tables.length)
-	)
+	if (manifest.entries.length !== counts[manifest.version - 1])
 		throw Error("manifest");
 	for (const [i, e] of manifest.entries.entries()) {
 		if (

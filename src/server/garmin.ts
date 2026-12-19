@@ -25,6 +25,7 @@ export const GARMIN_AUTO_ENDPOINTS = [
 	"hrv",
 	"oxygen",
 	"vo2",
+	"heart",
 ] as const;
 
 export function isGarminConfigured() {

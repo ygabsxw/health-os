@@ -1,5 +1,7 @@
 import type { GarminDaySummary, Status } from "../db/records.ts";
+import type { SleepEdit } from "../db/sleep.ts";
 import type { Entry } from "../validation/checkin.ts";
+import type { UserSettingsBody } from "../validation/settings.ts";
 import type { Selection } from "./contracts.ts";
 import type { Result } from "./daily.ts";
 
@@ -17,6 +19,8 @@ export function summarize(
 		checkin,
 		garmin,
 		recovery: recovery[models.recovery],
+		physiology: recovery,
+		sessions: load.sessions ?? [],
 		load: cardio,
 		strain: cardio.strain,
 		sleep: {
@@ -38,9 +42,19 @@ export function summarize(
 		},
 	};
 }
-export type Daily = ReturnType<typeof summarize>;
+export type Daily = ReturnType<typeof summarize> & {
+	morning?: { energy?: number; fatigue?: number };
+	edit?: SleepEdit;
+	readings?: Record<string, number>;
+	nightHeart?: { at: string; bpm: number }[];
+};
 export type Overview = {
 	today: string;
+	goals?: UserSettingsBody["goals"];
+	displayName?: string;
+	sleepReady?: boolean;
+	maxHr?: number;
+
 	zone: string;
 	at: string;
 	models: Selection;

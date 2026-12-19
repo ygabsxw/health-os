@@ -1,15 +1,48 @@
 # Estado do Health OS
 
-Atualizado em 18/12/2026 · **V2 implementada (AI Coach, Nutrição multimodal, Importador integral Apple Saúde XML e Configurações pessoais).** Validação operacional contínua.
+## V3 no workspace
 
-## Escopo do produto implementado na V2
+O painel usa dados privados quando há sessão e mantém a demonstração sintética separada. A validação local usa dados sintéticos. A publicação e as migrações no Neon de produção ainda estão pendentes.
+
+| Módulo | Estado anterior | Entrega V3 |
+| --- | --- | --- |
+| Energia | Referência Garmin e calibração experimental | Curvas Garmin e Health OS, eventos, cobertura, histórico e seleção da fonte principal |
+| Diário | Anotações e check-in simples | Hábitos configuráveis, tipos de resposta, períodos de check-in, revisões, linha do tempo e comparação de hábitos |
+| Treinos | Registro manual e conciliação básica | Calendário, rascunho, cronômetro, templates, progressão, rounds, mapa muscular interativo e comparação de modelos de prontidão |
+| Recuperação, sono e Strain | Cards e modelos da V2 | Tendências por fonte, fatores, Sleep Planner, correções e cochilos, zonas, referência de TRIMP, carga por sessão e comparações de carga |
+| Nutrição | Refeições, catálogo e registro rápido | Diário semanal, edição, remoção com histórico, receitas, favoritos, porções, fibras, micronutrientes, suplementos e taxa de suor |
+| Lab e relatórios | Comparação básica e anotações | Reprocessamento versionado, simulação de pesos, evolução corporal com medidas customizadas, relatórios semanais e mensais, CSV, JSON e impressão |
+| Coach | Consultas e briefing da V2 | Nove ferramentas somente leitura, respostas locais, conversa temporária em memória e consentimento revogável por categoria |
+| Importações e privacidade | Atalho e arquivos Apple XML | Apple Saúde ZIP/XML, FIT e GPX, conciliação reversível, exportação ampliada e backup v12 |
+
+### Decisões e limites
+
+- O monitor mantém séries separadas por fonte e mostra lacunas. A comparação de FC entre metades exige confirmação de esforço contínuo e cobertura suficiente. O cálculo usa FC e duração.
+- A importação de atividades lê o arquivo no navegador e envia resumos. Os limites são 512 MiB para o XML Apple descompactado, 8 MiB para FIT/GPX e 500 atividades por seleção. O importador de métricas em Configurações valida o ZIP e envia lotes de até 200 amostras.
+- A V3 mantém o Coach e o briefing determinísticos disponíveis sem provedor. O Gemini para dados pessoais exige ambiente de processamento adequado, chave no servidor, `AI_GEMINI_PRIVATE_CONTRACT=true` e consentimento no aplicativo. A conversa atual é descartada ao sair da aba.
+- Séries de potência, ritmo, cadência e percurso em arquivos manuais, fotos de progresso, exames, notificações do sistema, catálogos TACO/TBCA em lote e narrativa por IA nos relatórios ficaram fora desta entrega. Lembretes de suplementos aparecem no diário. Temperatura da pele e outras métricas sem fonte validada dependem de dados compatíveis.
+- A validação de login, ingestão, alertas de erro e restauração em produção depende do Worker, do Neon e dos dispositivos reais. Calibração e associações pessoais exigem histórico real.
+
+### Verificação local
+
+Passaram lint, checagem de tipos, builds Next.js e Cloudflare, 92 testes de lógica e integração e 12 testes de navegador. A validação inclui todas as 15 migrações em PostgreSQL isolado, restauração do backup v12, isolamento entre titulares e importação Apple de 10.001 amostras em lotes de até 200. O build Cloudflare emitiu um aviso de classificação estática para algumas rotas dinâmicas.
+
+### Publicação
+
+O backup criptografado dos dados do Health OS no Neon foi criado no Mac e o manifesto foi conferido por descriptografia. A conexão configurada usa a role `health_app`. As migrações 011–015 aguardam acesso administrativo e a publicação aguarda as migrações.
+
+1. Fazer backup do Neon e aplicar as migrações pendentes com `zsh -f scripts/admin.zsh migrate`. O script pede a URL direta administrativa em entrada oculta. O Worker usa a role `health_app`.
+2. Publicar a revisão no Worker existente. Conferir login, abrir uma data com dados, sincronizar Garmin e executar o Atalho Apple Saúde.
+3. Se houver histórico para carregar, importar métricas em **Configurações → Fontes e Apple Saúde** e atividades em **Treinos → Reconciliar**.
+
+## Histórico da V2
 
 - **AI Coach e briefing com IA:** gateway server-only com adapters Gemini, Groq, OpenRouter, Qwen e Ollama local, 5 ferramentas tipadas somente leitura, consentimento granular revogável em `migrations/009_ai.sql`, auditoria sem prompts em `health.ai_events`, cota diária, circuit breaker, backup v8/v9 e UI em `Hoje` + `Diário e insights → AI Coach` (zero egress por padrão até autorização).
 - **Nutrição multimodal:** fluxo rápido em **Nutrição** com ditado/texto em pt-BR (`Web Speech API` + parser determinístico), busca por código de barras via Open Food Facts com atribuição ODbL, e sugestão por foto via provedor multimodal consentido com descarte imediato da imagem e confirmação humana obrigatória antes de salvar.
 - **Configurações pessoais (`/configuracoes`) e exportação:** área dedicada reunindo perfil, unidades, metas (incluindo FC máxima usada no Strain), registro de composição corporal (`migrations/010_settings.sql`), status de tokens sem expor hashes, exportação JSON/CSV (`/api/export`) e backup v9.
 - **Importação de histórico integral de métricas do Apple Saúde:** parser streaming `SaxesParser` de `export.xml` no navegador enviando lotes idempotentes de até 200 amostras (`heartRate`, `restingHeartRate`, `hrvSDNN`, `steps`, `activeEnergy`, `spo2`) para `/api/ingest/apple-health/import` autenticado por sessão.
 
-## Pendências operacionais em produção
+### Pendências registradas ao fim da V2
 
 - **Validação longitudinal da Fase 7:** acumular histórico real suficiente para calibração pessoal de energia e execução de experimento N-of-1 com pares completos.
 - **Migrações em produção:** aplicar `migrations/009_ai.sql` e `migrations/010_settings.sql` via `zsh -f scripts/admin.zsh migrate` antes de habilitar persistência de consentimento de IA e configurações no Neon (sem elas, o app opera normalmente no modo determinístico/leitura).

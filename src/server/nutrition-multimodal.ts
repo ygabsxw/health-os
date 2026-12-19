@@ -242,16 +242,19 @@ export async function nutritionPhoto(
 
 		const result = await db(owner, async (q) => {
 			const state = await loadAiState(q, today, timezone);
-			const provider =
-				state.consent.provider === "gemini" ||
-				state.consent.provider === "ollama"
-					? state.consent.provider
-					: isProviderConfigured("gemini")
-						? "gemini"
-						: isProviderConfigured("ollama")
-							? "ollama"
-							: null;
-			if (!provider) {
+			const provider = state.consent.provider;
+			if (
+				!state.consent.enabled ||
+				!state.consent.categories.includes("nutrition") ||
+				!["ollama", "gemini"].includes(provider ?? "")
+			) {
+				return {
+					mode: "unavailable" as const,
+					reason: "consent_required",
+					candidates: [],
+				};
+			}
+			if (provider !== "ollama" && provider !== "gemini") {
 				return {
 					mode: "unavailable" as const,
 					reason: "provider_unconfigured",

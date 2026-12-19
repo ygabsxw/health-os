@@ -1,3 +1,4 @@
+import { shift } from "../engines/contracts.ts";
 import type { AiFact, AiHypothesis, AiResponse } from "../validation/ai.ts";
 import type { ToolBundle } from "./tools.ts";
 
@@ -7,10 +8,115 @@ export const AI_DISCLAIMER =
 const fmt = (value: number) =>
 	new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(value);
 
-function collectFacts(day: string, bundle: ToolBundle) {
+function collectFacts(day: string, bundle: ToolBundle, question = "") {
 	const facts: AiFact[] = [];
 	const hypotheses: AiHypothesis[] = [];
 	const actions: string[] = [];
+
+	const text = question.toLowerCase();
+	const battery = bundle.energyHistory?.findLast(
+		(row) => row.health !== null || row.garmin !== null,
+	);
+	if (battery) {
+		const parts = [
+			battery.health !== null
+				? `Energy Battery estimada em ${fmt(battery.health)}/100`
+				: null,
+			battery.garmin !== null
+				? `Body Battery Garmin em ${fmt(battery.garmin)}/100`
+				: null,
+		];
+		facts.push({
+			statement: `${parts.filter(Boolean).join(" · ")}.`,
+			source: "Histórico de energia",
+			date: battery.day,
+		});
+	}
+	const nutrition = bundle.nutritionSummary;
+	if (nutrition) {
+		const parts = [
+			nutrition.meals
+				? `${nutrition.meals} refeições em ${nutrition.mealDays} dias`
+				: null,
+			nutrition.averageLoggedKcal !== null
+				? `${fmt(nutrition.averageLoggedKcal)} kcal/dia (${nutrition.calorieDays} dias com calorias informadas em todos os itens)`
+				: null,
+			nutrition.averageWaterMl !== null
+				? `${fmt(nutrition.averageWaterMl)} mL de água/dia`
+				: null,
+			nutrition.averageCreatineG !== null
+				? `${fmt(nutrition.averageCreatineG)} g de creatina/dia`
+				: null,
+		].filter(Boolean);
+		if (parts.length)
+			facts.push({
+				statement: `Registros alimentares e médias dos dias informados — ${parts.join(", ")}.`,
+				source: "Nutrição",
+				date: `${nutrition.from} a ${nutrition.to}`,
+			});
+	}
+	const calendar = bundle.trainingCalendar;
+	if (calendar) {
+		const names = {
+			strength: "musculação",
+			jiu: "jiu-jitsu",
+			cardio: "cardio",
+			rest: "descanso",
+		};
+		const plan = calendar.plans.find((p) => !p.done);
+		if (plan)
+			facts.push({
+				statement: `Próximo plano de ${names[plan.kind]}${plan.minutes ? ` (${plan.minutes} min)` : ""}.`,
+				source: "Calendário de treinos",
+				date: plan.day,
+			});
+		if (text.includes("jiu") && bundle.recoveryTrend) {
+			const evenings = new Set(
+				calendar.recentManual
+					.filter((s) => s.kind === "jiu" && s.evening)
+					.map((s) => s.day),
+			);
+			const values = bundle.recoveryTrend.days.flatMap((row) =>
+				row.recovery !== null && evenings.has(shift(row.day, -1))
+					? [row.recovery]
+					: [],
+			);
+			if (values.length)
+				facts.push({
+					statement: `Recovery médio de ${fmt(values.reduce((a, b) => a + b, 0) / values.length)} em ${values.length} manhã(s) após Jiu-Jitsu manual a partir das 18h. A média não demonstra causalidade.`,
+					source: "Treinos · Recovery",
+					date: day,
+				});
+		}
+		if (calendar.manualCount)
+			facts.push({
+				statement: `${calendar.manualCount} sessões manuais no período.`,
+				source: "Treinos",
+				date: `${calendar.from} a ${calendar.end}`,
+			});
+	}
+	const readiness = bundle.muscleReadiness?.regions[0];
+	if (readiness)
+		facts.push({
+			statement: `Menor prontidão muscular estimada entre as regiões com carga recente — ${readiness.name}, ${readiness.readiness}/100.`,
+			source: "Recuperação muscular",
+			date: day,
+		});
+	const record = bundle.workoutProgress?.topRecords.find((r) =>
+		r.exercise
+			.toLowerCase()
+			.split(" ")
+			.some((word) => word.length > 3 && text.includes(word)),
+	);
+	if (record)
+		facts.push({
+			statement:
+				record.first && record.last && record.first.day !== record.last.day
+					? `${record.exercise} — carga máxima por sessão de ${fmt(record.first.kg)} kg em ${record.first.day} e ${fmt(record.last.kg)} kg em ${record.last.day}.`
+					: `Maior carga registrada no período para ${record.exercise} foi ${fmt(record.maxKg)} kg.`,
+			source: "Treinos · Séries de trabalho",
+			date: day,
+		});
 
 	const latestRec = bundle.recoveryTrend?.days.at(-1);
 	if (latestRec) {
@@ -107,7 +213,29 @@ function collectFacts(day: string, bundle: ToolBundle) {
 	}
 
 	if (bundle.habitImpact) {
-		const { averages, associations } = bundle.habitImpact;
+		const { averages, associations, journal } = bundle.habitImpact;
+		const labels = {
+			hrv: "HRV (ms)",
+			energy: "energia (/10)",
+			recovery: "Recovery (/100)",
+			sleep: "sono (min)",
+		};
+		const target = /hrv/.test(text)
+			? "hrv"
+			: /recovery|recupera/.test(text)
+				? "recovery"
+				: /sono/.test(text)
+					? "sleep"
+					: null;
+		for (const row of journal
+			.filter((r) => !target || r.nextDay === target)
+			.slice(0, 3)) {
+			hypotheses.push({
+				statement: `${row.habit} — diferença média de ${labels[row.nextDay]} no dia seguinte de ${row.delta ?? 0} (sim menos não, ${row.yes} vs. ${row.no} dias).`,
+				basis: `Journal · ${bundle.habitImpact.windowDays} dias até ${day}. ${row.limited ? "Amostra pequena. " : ""}Sem inferência causal.`,
+			});
+		}
+
 		const metricParts = [
 			averages.sleepMinutes !== null
 				? `sono médio ${Math.round(averages.sleepMinutes)} min`
@@ -214,12 +342,16 @@ export function buildDeterministicCoachAnswer(
 		quota?: { usedToday: number; limit: number };
 	},
 ): AiResponse {
-	const { facts, hypotheses, actions } = collectFacts(day, bundle);
-	const prefix = `Resposta determinística para "${question.slice(0, 80)}${question.length > 80 ? "…" : ""}": `;
+	const { facts, hypotheses, actions } = collectFacts(day, bundle, question);
 	const summary =
-		facts.length > 0
-			? `${prefix}${summarizeBriefing(day, facts, bundle)}`
-			: `Não há registros suficientes até ${day} nas ferramentas autorizadas para responder à pergunta sem extrapolar dados.`;
+		[
+			...facts.slice(0, 2).map((f) => `${f.date} — ${f.statement}`),
+			...hypotheses
+				.filter((h) => h.basis.startsWith("Journal"))
+				.slice(0, 1)
+				.map((h) => `${h.statement} ${h.basis}`),
+		].join(" ") ||
+		`Não há registros suficientes até ${day} nas ferramentas autorizadas para responder à pergunta sem extrapolar dados.`;
 	return {
 		mode: "deterministic",
 		provider: "local",

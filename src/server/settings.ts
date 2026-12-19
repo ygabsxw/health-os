@@ -132,6 +132,11 @@ export async function exportHandler(
 				diary: boolean;
 				ai: boolean;
 				settings: boolean;
+				journal: boolean;
+				energy: boolean;
+				training: boolean;
+				sleep: boolean;
+				lab: boolean;
 			}>(
 				`SELECT
   to_regclass('health.checkins') IS NOT NULL AS checkins,
@@ -139,7 +144,12 @@ export async function exportHandler(
   to_regclass('health.nutrition_history') IS NOT NULL AS nutrition,
   to_regclass('health.diary_entries') IS NOT NULL AS diary,
   to_regclass('health.ai_consents') IS NOT NULL AS ai,
-  to_regclass('health.user_settings') IS NOT NULL AS settings`,
+  to_regclass('health.journal_revisions') IS NOT NULL AS journal,
+ to_regclass('health.sleep_revisions') IS NOT NULL AS sleep,
+ to_regclass('health.energy_runs') IS NOT NULL AS energy,
+ to_regclass('health.training_history') IS NOT NULL AS training,
+ to_regclass('health.model_selections') IS NOT NULL AS lab,
+ to_regclass('health.user_settings') IS NOT NULL AS settings`,
 			);
 			const samples = await q<{
 				metric: string;
@@ -203,6 +213,36 @@ export async function exportHandler(
 					};
 			return {
 				exportedAt: now.toISOString(),
+				journal: reg?.journal
+					? await q(
+							"SELECT * FROM (SELECT DISTINCT ON(id) id,day::text AS day,revision,occurred_at,zone,body,deleted FROM health.journal_revisions ORDER BY id,revision DESC) j WHERE NOT deleted ORDER BY occurred_at DESC LIMIT 2000",
+						)
+					: [],
+				sleep: reg?.sleep
+					? await q(
+							"SELECT DISTINCT ON(day) day::text AS day,revision,body FROM health.sleep_revisions ORDER BY day DESC,revision DESC LIMIT 500",
+						)
+					: [],
+				energy: reg?.energy
+					? await q(
+							"SELECT DISTINCT ON(local_day) local_day::text AS local_day,as_of,version,config,results FROM health.energy_runs ORDER BY local_day DESC,as_of DESC,created_at DESC LIMIT 90",
+						)
+					: [],
+				energySelections: reg?.energy
+					? await q(
+							"SELECT source,created_at FROM health.energy_selections ORDER BY created_at DESC LIMIT 50",
+						)
+					: [],
+				training: reg?.training
+					? await q(
+							"SELECT id,category,entity,body,created_at FROM health.training_history ORDER BY id DESC LIMIT 2000",
+						)
+					: [],
+				models: reg?.lab
+					? await q(
+							"SELECT version,recovery,load,sleep,created_at FROM health.model_selections ORDER BY created_at DESC LIMIT 50",
+						)
+					: [],
 				samples,
 				dailyMetrics,
 				checkins,
@@ -236,6 +276,12 @@ export async function exportHandler(
 				);
 			}
 			for (const m of bundle.bodyMeasurements) {
+				for (const x of m.extra ?? [])
+					lines.push(
+						["body", m.measuredAt, x.name, x.cm, "cm", "reported"]
+							.map(escapeCsv)
+							.join(","),
+					);
 				if (m.weightKg !== null)
 					lines.push(
 						["body", m.measuredAt, "weightKg", m.weightKg, "kg", "reported"]

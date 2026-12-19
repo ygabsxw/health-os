@@ -47,7 +47,10 @@ export async function reportDays(
 		await q(`SELECT to_regclass('health.diary_entries') IS NOT NULL AS diary,
   to_regclass('health.nutrition_history') IS NOT NULL AS nutrition,
   to_regclass('health.workouts') IS NOT NULL AS workouts,
-  to_regclass('health.training_history') IS NOT NULL AS training`);
+  to_regclass('health.body_measurements') IS NOT NULL AS measurements,
+ to_regclass('health.energy_runs') IS NOT NULL AS energy,
+ to_regclass('health.journal_revisions') IS NOT NULL AS journal,
+ to_regclass('health.training_history') IS NOT NULL AS training`);
 	const diary = !!schema?.diary;
 	const entries = diary
 		? await q<Row<DiaryBody>>(
@@ -64,7 +67,7 @@ export async function reportDays(
 			}>(
 				`
  SELECT n.kind,n.day::text AS day,n.body FROM health.nutrition_history n
- WHERE n.kind IN ('meal','water','creatine') AND n.day BETWEEN $1 AND $2
+ WHERE NOT (n.body ? 'removed') AND n.kind IN ('meal','water','creatine') AND n.day BETWEEN $1 AND $2
  AND NOT EXISTS(SELECT 1 FROM health.nutrition_history newer
  WHERE newer.owner_id=n.owner_id AND newer.kind=n.kind AND newer.id=n.id AND newer.revision>n.revision)`,
 				[from, to],
@@ -84,8 +87,24 @@ export async function reportDays(
 				[from, to, zone, now],
 			)
 		: [];
+	const best = new Map<string, number>();
+	if (workouts.some((w) => w.body.kind === "strength")) {
+		const prior = await q<{ exercise: string; kg: number }>(
+			`SELECT item->>'exercise' AS exercise,max((item->>'kg')::float) AS kg
+ FROM (SELECT ${details} AS body FROM health.workouts w ${edited}) sessions
+ CROSS JOIN LATERAL jsonb_array_elements(body->'sets') AS item
+ WHERE body->>'kind'='strength' AND ((body->>'startedAt')::timestamptz AT TIME ZONE $2)::date < $1
+ AND NOT coalesce((item->>'warmup')::boolean,false)
+ GROUP BY item->>'exercise'`,
+			[from, zone],
+		);
+		for (const row of prior) {
+			const key = row.exercise.normalize("NFC").toLowerCase();
+			best.set(key, Math.max(best.get(key) ?? 0, row.kg));
+		}
+	}
 	const { models } = await selection(q);
-	const { results, checkins } = await compute(
+	const { results, checkins, mornings } = await compute(
 		q,
 		owner,
 		from,
@@ -96,6 +115,27 @@ export async function reportDays(
 		true,
 		true,
 	);
+	const measurements = schema?.measurements
+		? await q<{
+				day: string;
+				body: { weightKg?: number; waistCm?: number; bodyFatPct?: number };
+			}>(
+				"SELECT measured_at::text AS day,body FROM health.body_measurements WHERE measured_at BETWEEN $1 AND $2 ORDER BY created_at DESC",
+				[from, to],
+			)
+		: [];
+	const batteries = schema?.energy
+		? await q<{ day: string; value: number | null }>(
+				`SELECT DISTINCT ON(local_day) local_day::text AS day,(results->'points'->-1->>'value')::float AS value FROM health.energy_runs WHERE local_day BETWEEN $1 AND $2 ORDER BY local_day,as_of DESC,created_at DESC`,
+				[from, to],
+			)
+		: [];
+	const logs = schema?.journal
+		? await q<{ day: string }>(
+				`SELECT DISTINCT day::text AS day FROM health.journal_revisions j WHERE day BETWEEN $1 AND $2 AND NOT deleted AND body->>'kind'<>'definition' AND NOT EXISTS(SELECT 1 FROM health.journal_revisions n WHERE n.owner_id=j.owner_id AND n.id=j.id AND n.revision>j.revision)`,
+				[from, to],
+			)
+		: [];
 	const entriesByDay = new Map(
 		entries.map((row) => [
 			row.day,
@@ -117,7 +157,22 @@ export async function reportDays(
 			dayMeals.flatMap((item) => item.body.items ?? []),
 		);
 		const sessions = workoutsByDay.get(day) ?? [];
-		const checkin = checkinsByDay.get(day);
+		const strength = sessions.flatMap((item) =>
+			item.kind === "strength" ? item.sets.filter((set) => !set.warmup) : [],
+		);
+		const peaks = new Map<string, { exercise: string; kg: number }>();
+		for (const set of strength) {
+			const key = set.exercise.normalize("NFC").toLowerCase();
+			if (set.kg > (peaks.get(key)?.kg ?? 0))
+				peaks.set(key, { exercise: set.exercise, kg: set.kg });
+		}
+		const strengthBests = Array.from(peaks, ([key, set]) => {
+			const previous = best.get(key) ?? null;
+			best.set(key, Math.max(previous ?? 0, set.kg));
+			return { ...set, previous };
+		});
+		const measures = measurements.filter((m) => m.day === day);
+		const checkin = mornings.get(day) ?? checkinsByDay.get(day);
 		function amountOf(kind: string) {
 			const amounts = nutrition.flatMap((item) =>
 				item.kind === kind && item.body.amount !== undefined
@@ -132,6 +187,22 @@ export async function reportDays(
 			day,
 			entry,
 			sleepMinutes: result.sleep.minutes,
+			strain: result.load[models.load].strain,
+			volumeKg: strength.length
+				? strength.reduce((v, x) => v + x.kg * x.reps, 0)
+				: null,
+			workingSets: strength.length || null,
+			battery: batteries.find((b) => b.day === day)?.value ?? null,
+			logged: !!entry || !!checkin || logs.some((l) => l.day === day),
+			strengthBests,
+			modalities: sessions.map((x) => x.kind),
+			weightKg:
+				measures.find((m) => m.body.weightKg != null)?.body.weightKg ?? null,
+			waistCm:
+				measures.find((m) => m.body.waistCm != null)?.body.waistCm ?? null,
+			bodyFatPct:
+				measures.find((m) => m.body.bodyFatPct != null)?.body.bodyFatPct ??
+				null,
 			energy: checkin?.energy ?? null,
 			fatigue: checkin?.fatigue ?? null,
 			recovery: result.recovery[models.recovery].value,

@@ -1,9 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { defaultMuscle } from "@/engines/muscle";
 import { muscles, relativeVolumes } from "@/engines/training";
+import type { Draft } from "@/validation/training";
 import { totals, type Workout, workout } from "@/validation/workouts";
 import { RestTimer } from "./RestTimer";
+import { Exercise, ExerciseNames, Progress, Summary } from "./Strength";
 import { TrainingHistory } from "./TrainingHistory";
 import { useTraining } from "./useTraining";
 
@@ -40,9 +43,120 @@ export function Training({ timezone }: { timezone: string }) {
 	const [seed, setSeed] = useState<Workout | null>(null);
 	const [formKey, setFormKey] = useState(0);
 	const [editing, setEditing] = useState(false);
+	const [completed, complete] = useState<Workout>();
+	const [clock, tick] = useState<{
+		start: number;
+		running: number;
+		elapsed: number;
+	}>();
+	const [seconds, count] = useState(0);
+	const [draft, restore] = useState<Draft>();
+	const formRef = useRef<HTMLFormElement>(null);
+	useEffect(() => {
+		if (!clock) return;
+		const update = () =>
+			count(
+				Math.floor(
+					(clock.elapsed + (clock.running ? Date.now() - clock.running : 0)) /
+						1000,
+				),
+			);
+		update();
+		const timer = setInterval(update, 1000);
+		return () => clearInterval(timer);
+	}, [clock]);
+	useEffect(() => {
+		if (!draft || !formRef.current) return;
+		const form = formRef.current;
+		for (const [key, value] of draft.fields) {
+			if (key === "regions") {
+				for (const box of form.querySelectorAll<HTMLInputElement>(
+					'input[name="regions"]',
+				))
+					if (box.value === value) box.checked = true;
+				continue;
+			}
+			const element = form.elements.namedItem(key);
+			if (element instanceof HTMLInputElement && element.type === "checkbox")
+				element.checked = true;
+			else if (
+				element instanceof HTMLInputElement ||
+				element instanceof HTMLSelectElement ||
+				element instanceof HTMLTextAreaElement
+			)
+				element.value = value;
+		}
+		restore(undefined);
+	}, [draft]);
+	function saveDraft() {
+		if (!formRef.current) return;
+		const fields = Array.from(
+			new FormData(formRef.current),
+			([name, value]): [string, string] => [name, String(value)],
+		);
+		void change([
+			{
+				category: "draft",
+				key: "current",
+				value: {
+					data: {
+						kind,
+						rows,
+						fields,
+						started: clock?.start,
+						active: clock ? seconds * 1000 : undefined,
+					},
+				},
+			},
+		]);
+	}
+	function startClock() {
+		const form = formRef.current;
+		if (!form) return;
+		const now = Date.now();
+		form
+			.querySelector<HTMLInputElement>("[name=start]")
+			?.setAttribute("readonly", "");
+		const start = form.querySelector<HTMLInputElement>("[name=start]");
+		if (start) start.value = localTime(new Date(now).toISOString());
+		tick({ start: now, running: now, elapsed: 0 });
+	}
+	function profile(action: "load" | "save") {
+		const form = formRef.current;
+		if (!form) return;
+		const fields = new FormData(form);
+		const profileKey = `${String(fields.get("gear"))}-${String(fields.get("practice"))}`;
+		const settings = extras.settings ?? defaultMuscle;
+		const boxes = Array.from(
+			form.querySelectorAll<HTMLInputElement>('input[name="regions"]'),
+		);
+		if (action === "load") {
+			const saved = settings.profiles?.[profileKey];
+			if (!saved) {
+				setMessage("Nenhum perfil salvo para esta combinação.");
+				return;
+			}
+			for (const box of boxes) box.checked = saved.some((k) => k === box.value);
+		} else {
+			const selected = Object.keys(muscles).filter((k) =>
+				fields.getAll("regions").includes(k),
+			) as (keyof typeof muscles)[];
+			void change([
+				{
+					category: "settings",
+					key: "muscles-v1",
+					value: {
+						...settings,
+						profiles: { ...settings.profiles, [profileKey]: selected },
+					},
+				},
+			]);
+		}
+	}
 	const expected = useRef("");
 	const retry = useRef<{ id: string; signature: string } | null>(null);
 	function reuse(value: Workout, edit = false) {
+		tick(undefined);
 		setSeed(value);
 		setEditing(edit);
 		expected.current = edit ? (library.originals[value.id] ?? "") : "";
@@ -54,6 +168,7 @@ export function Training({ timezone }: { timezone: string }) {
 		document.getElementById("workout-form")?.scrollIntoView();
 	}
 	function reset() {
+		tick(undefined);
 		setSeed(null);
 		setEditing(false);
 		setRows(kind === "strength" ? 1 : 0);
@@ -62,17 +177,30 @@ export function Training({ timezone }: { timezone: string }) {
 	async function submit(form: HTMLFormElement) {
 		const fields = new FormData(form);
 		const start = new Date(String(fields.get("start")));
-		const minutes = number(fields, "minutes");
+		const minutes = clock
+			? Math.floor((Date.now() - clock.start) / 60000)
+			: number(fields, "minutes");
+		if (clock && !minutes) {
+			setMessage("Complete ao menos um minuto de treino.");
+			return;
+		}
 		const common = {
 			id: editing && seed ? seed.id : crypto.randomUUID(),
-			startedAt:
-				editing && seed && fields.get("start") === localTime(seed.startedAt)
+			startedAt: clock
+				? new Date(clock.start).toISOString()
+				: editing && seed && fields.get("start") === localTime(seed.startedAt)
 					? seed.startedAt
 					: Number.isFinite(start.getTime())
 						? start.toISOString()
 						: "",
 			minutes,
 			rpe: number(fields, "rpe"),
+			notes: optional(fields, "notes"),
+			activeSeconds: clock
+				? Math.min((minutes ?? 0) * 60, seconds)
+				: editing
+					? seed?.activeSeconds
+					: undefined,
 		};
 		const candidate =
 			kind === "strength"
@@ -87,6 +215,9 @@ export function Training({ timezone }: { timezone: string }) {
 							warmup: fields.has(`warmup-${i}`),
 							muscle: optional(fields, `muscle-${i}`),
 							secondary: optional(fields, `secondary-${i}`),
+							coefficient: number(fields, `coefficient-${i}`),
+							secondaryCoefficient: number(fields, `secondaryCoefficient-${i}`),
+							stabilizer: optional(fields, `stabilizer-${i}`),
 							side: optional(fields, `side-${i}`),
 							rest: number(fields, `pause-${i}`),
 							rpe: number(fields, `effort-${i}`),
@@ -100,6 +231,7 @@ export function Training({ timezone }: { timezone: string }) {
 						regions: fields.getAll("regions"),
 						sensor: optional(fields, "sensor"),
 						signal: optional(fields, "signal"),
+						roundOffset: number(fields, "offset"),
 						rounds: Array.from({ length: rows }, (_, i) => ({
 							seconds: number(fields, `round-${i}`),
 							rest: number(fields, `rest-${i}`),
@@ -160,6 +292,7 @@ export function Training({ timezone }: { timezone: string }) {
 				}));
 			} else setTemporary((current) => [entry, ...current]);
 			reset();
+			complete(entry);
 			retry.current = null;
 			setMessage(persist ? "Treino salvo." : "Treino registrado nesta aba.");
 		} catch {
@@ -179,9 +312,24 @@ export function Training({ timezone }: { timezone: string }) {
 						? "A migração 004 habilita o histórico. Nesta tela, os registros ficam na memória da aba."
 						: "Os novos registros ficam na memória desta aba até sair ou recarregar."}
 			</p>
+			<nav className="training-links">
+				<a href="#workout-form">Registrar</a>
+				<a href="#musculos">Mapa muscular</a>
+				<a href="#calendario">Calendário</a>
+				<a href="#historico">Histórico</a>
+				<a href="#vinculos">Vincular fontes</a>
+			</nav>
+			{!extras.planning && persist && (
+				<p>
+					Planejamento, rascunhos e parâmetros ficam nesta aba até a migração
+					012.
+				</p>
+			)}
 			<RestTimer />
+			<ExerciseNames records={records} />
 			<form
 				id="workout-form"
+				ref={formRef}
 				key={formKey}
 				onSubmit={(e) => {
 					e.preventDefault();
@@ -190,12 +338,88 @@ export function Training({ timezone }: { timezone: string }) {
 			>
 				<fieldset disabled={busy}>
 					<legend>{editing ? "Editar sessão" : "Nova sessão"}</legend>
+					{!editing && (
+						<div className="actions">
+							{clock ? (
+								<>
+									<b>
+										{Math.floor(seconds / 60)} min {seconds % 60} s ativos
+									</b>
+									<button
+										type="button"
+										onClick={() =>
+											tick({
+												...clock,
+												running: clock.running ? 0 : Date.now(),
+												elapsed:
+													clock.elapsed +
+													(clock.running ? Date.now() - clock.running : 0),
+											})
+										}
+									>
+										{clock.running ? "Pausar" : "Continuar"}
+									</button>
+									<button type="button" onClick={() => tick(undefined)}>
+										Parar cronômetro
+									</button>
+								</>
+							) : (
+								<button type="button" onClick={startClock}>
+									Iniciar agora
+								</button>
+							)}
+							<button type="button" onClick={saveDraft}>
+								Guardar rascunho
+							</button>
+							{extras.draft && (
+								<>
+									<button
+										type="button"
+										onClick={() => {
+											const d = extras.draft;
+											if (!d) return;
+											setKind(d.kind);
+											setRows(d.rows);
+											setSeed(null);
+											setFormKey((k) => k + 1);
+											restore(d);
+											tick(
+												d.started
+													? {
+															start: d.started,
+															running: 0,
+															elapsed: d.active ?? 0,
+														}
+													: undefined,
+											);
+										}}
+									>
+										Restaurar rascunho
+									</button>
+									<button
+										type="button"
+										onClick={() =>
+											change([
+												{
+													category: "draft",
+													key: "current",
+													value: { data: null },
+												},
+											])
+										}
+									>
+										Arquivar rascunho
+									</button>
+								</>
+							)}
+						</div>
+					)}
 					<div className="controls">
 						<label>
 							Modalidade
 							<select
 								value={kind}
-								disabled={editing}
+								disabled={editing || !!clock}
 								onChange={(e) => {
 									const next =
 										e.target.value === "strength" ? "strength" : "jiu";
@@ -213,6 +437,7 @@ export function Training({ timezone }: { timezone: string }) {
 							Início no horário deste dispositivo
 							<input
 								name="start"
+								readOnly={!!clock}
 								type="datetime-local"
 								defaultValue={
 									editing && seed ? localTime(seed.startedAt) : undefined
@@ -224,7 +449,9 @@ export function Training({ timezone }: { timezone: string }) {
 							Duração em minutos
 							<input
 								name="minutes"
+								disabled={!!clock}
 								defaultValue={seed?.minutes}
+								placeholder={clock ? "Automática" : undefined}
 								type="number"
 								min="1"
 								max="720"
@@ -265,6 +492,8 @@ export function Training({ timezone }: { timezone: string }) {
 										<option value="technique">Técnica</option>
 										<option value="sparring">Rolas</option>
 										<option value="competition">Competição</option>
+										<option value="drills">Drills</option>
+										<option value="mixed">Misto</option>
 									</select>
 								</label>
 							</>
@@ -273,6 +502,30 @@ export function Training({ timezone }: { timezone: string }) {
 					{kind === "jiu" && (
 						<fieldset>
 							<legend>Regiões com fadiga relatada</legend>
+							<div className="actions">
+								<button type="button" onClick={() => profile("load")}>
+									Aplicar perfil de Gi e tipo de sessão
+								</button>
+								<button type="button" onClick={() => profile("save")}>
+									Salvar regiões como perfil
+								</button>
+							</div>
+							<p>
+								Confirme as regiões após cada sessão. A posição da CIRQA e a
+								qualidade do sinal são opcionais.
+							</p>
+							<label>
+								Início do primeiro round (s desde o início)
+								<input
+									type="number"
+									min="0"
+									max="43200"
+									name="offset"
+									defaultValue={
+										seed?.kind === "jiu" ? seed.roundOffset : undefined
+									}
+								/>
+							</label>
 							<div className="region-select">
 								{Object.entries(muscles).map(([key, label]) => (
 									<label key={key}>
@@ -291,11 +544,15 @@ export function Training({ timezone }: { timezone: string }) {
 								))}
 							</div>
 							<div className="controls">
+								<datalist id="sensors">
+									<option value="Garmin CIRQA · bíceps">CIRQA</option>
+								</datalist>
 								<label>
 									Posição do sensor
 									<input
 										name="sensor"
 										maxLength={60}
+										list="sensors"
 										placeholder="Ex. bíceps"
 										defaultValue={
 											seed?.kind === "jiu" ? seed.sensor : undefined
@@ -326,19 +583,15 @@ export function Training({ timezone }: { timezone: string }) {
 							<div className="controls">
 								{kind === "strength" ? (
 									<>
-										<label>
-											Exercício
-											<input
-												name={`exercise-${i}`}
-												defaultValue={
-													seed?.kind === "strength"
-														? seed.sets[i]?.exercise
-														: undefined
-												}
-												required
-												maxLength={80}
-											/>
-										</label>
+										<Exercise
+											index={i}
+											records={records}
+											initial={
+												seed?.kind === "strength"
+													? seed.sets[i]?.exercise
+													: undefined
+											}
+										/>
 										<label>
 											Repetições
 											<input
@@ -384,28 +637,61 @@ export function Training({ timezone }: { timezone: string }) {
 												max="10"
 											/>
 										</label>
-										{(["muscle", "secondary"] as const).map((key) => (
-											<label key={key}>
-												{key === "muscle"
-													? "Músculo primário"
-													: "Músculo secundário"}
-												<select
-													name={`${key}-${i}`}
-													defaultValue={
-														seed?.kind === "strength"
-															? seed.sets[i]?.[key]
-															: undefined
-													}
-												>
-													<option value="">Sem indicação</option>
-													{Object.entries(muscles).map(([value, label]) => (
-														<option key={value} value={value}>
-															{label}
-														</option>
-													))}
-												</select>
-											</label>
-										))}
+										{(["muscle", "secondary", "stabilizer"] as const).map(
+											(key) => (
+												<label key={key}>
+													{key === "muscle"
+														? "Músculo primário"
+														: key === "secondary"
+															? "Músculo secundário"
+															: "Estabilizador (sem carga)"}
+													<select
+														name={`${key}-${i}`}
+														defaultValue={
+															seed?.kind === "strength"
+																? seed.sets[i]?.[key]
+																: undefined
+														}
+													>
+														<option value="">Sem indicação</option>
+														{Object.entries(muscles).map(([value, label]) => (
+															<option key={value} value={value}>
+																{label}
+															</option>
+														))}
+													</select>
+												</label>
+											),
+										)}
+										<details>
+											<summary>Distribuição de carga</summary>
+											{(["coefficient", "secondaryCoefficient"] as const).map(
+												(k) => (
+													<label key={k}>
+														{k === "coefficient"
+															? "Peso primário"
+															: "Peso secundário"}
+														<input
+															type="number"
+															name={`${k}-${i}`}
+															step=".05"
+															min={0}
+															max={1}
+															defaultValue={
+																seed?.kind === "strength"
+																	? seed.sets[i]?.[k]
+																	: undefined
+															}
+															placeholder={k === "coefficient" ? "1" : "0,5"}
+														/>
+													</label>
+												),
+											)}
+											<p>
+												Coeficientes de séries equivalentes. Não medem ativação
+												muscular.
+											</p>
+										</details>
 										<label>
 											Lado
 											<select
@@ -515,6 +801,14 @@ export function Training({ timezone }: { timezone: string }) {
 							</button>
 						)}
 					</div>
+					<label>
+						Observações
+						<textarea
+							name="notes"
+							maxLength={600}
+							defaultValue={editing ? seed?.notes : undefined}
+						/>
+					</label>
 					{editing && (
 						<button type="button" onClick={reset}>
 							Cancelar edição
@@ -523,13 +817,24 @@ export function Training({ timezone }: { timezone: string }) {
 					<button className="primary" type="submit">
 						{busy
 							? "Aguarde…"
-							: persist
-								? "Salvar treino"
-								: "Registrar nesta aba"}
+							: clock
+								? "Concluir treino"
+								: persist
+									? "Salvar treino"
+									: "Registrar nesta aba"}
 					</button>
 				</fieldset>
 			</form>
 			<p role="status">{message}</p>
+			{completed && (
+				<Summary
+					entry={records.find((w) => w.id === completed.id) ?? completed}
+					records={records}
+					extras={extras}
+					timezone={timezone}
+				/>
+			)}
+			<Progress records={records} />
 			<TrainingHistory
 				records={records}
 				extras={extras}
@@ -571,7 +876,7 @@ export function Training({ timezone }: { timezone: string }) {
 				</section>
 			)}
 			<section>
-				<h2>Sessões recentes</h2>
+				<h2 id="historico">Sessões recentes</h2>
 				{!records.length && <p>Nenhum treino registrado.</p>}
 				{records.slice(0, 50).map((item) => {
 					const load = totals(item);
@@ -595,6 +900,35 @@ export function Training({ timezone }: { timezone: string }) {
 							</div>
 							{Object.values(extras.links).some((id) => id === item.id) && (
 								<p>Atividade importada vinculada.</p>
+							)}
+							{item.notes && <p>{item.notes}</p>}
+							{item.activeSeconds !== undefined && (
+								<p>
+									Tempo ativo {item.activeSeconds} s · pausas e arredondamento{" "}
+									{item.minutes * 60 - item.activeSeconds} s
+								</p>
+							)}
+							{item.kind === "jiu" && (
+								<p>
+									{
+										{
+											technique: "Técnica",
+											sparring: "Rolas",
+											competition: "Competição",
+											drills: "Drills",
+											mixed: "Misto",
+										}[item.practice]
+									}{" "}
+									· {item.sensor || "Sensor não informado"} · Sinal{" "}
+									{item.signal
+										? { good: "bom", partial: "parcial", poor: "ruim" }[
+												item.signal
+											]
+										: "sem avaliação"}{" "}
+									· Fadiga{" "}
+									{item.regions?.map((k) => muscles[k]).join(", ") ||
+										"sem relato"}
+								</p>
 							)}
 							{load.volume !== null && (
 								<p>

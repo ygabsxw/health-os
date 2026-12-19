@@ -1,0 +1,275 @@
+.journal {
+	--accent: #75e3ba;
+	--muted: #adbfbe;
+	--line: #2a3d3e;
+	background:
+		radial-gradient(ellipse 65% 560px at 20% 0, #163432, transparent), #0a1214;
+	padding: env(safe-area-inset-top) max(16px, calc((100% - 1100px) / 2))
+		calc(64px + env(safe-area-inset-bottom));
+	display: block;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+.journal header,
+.jRow,
+.jHabit,
+.jHistory,
+.jToast,
+.jSearch {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	justify-content: space-between;
+}
+.journal header {
+	padding: 26px 0;
+}
+.journal a {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--accent);
+	font-size: 14px;
+	font-weight: 550;
+}
+.journal h1 {
+	font-size: clamp(32px, 6vw, 50px);
+	letter-spacing: -0.045em;
+}
+.journal h2 {
+	font-weight: 600;
+	font-size: 21px;
+	letter-spacing: -0.035em;
+}
+.journal :is(p, small) {
+	font-size: 14px;
+	color: var(--muted);
+}
+.journal p {
+	margin: 6px 0 0;
+}
+.journal small {
+	display: block;
+	font-size: 13px;
+}
+.journal :is(input, select, textarea) {
+	min-width: 0;
+	width: 100%;
+	border: 1px solid #334a4a;
+	background: #0c181a;
+	color: #f3f8f7;
+	padding: 9px;
+	border-radius: 10px;
+	min-height: 44px;
+	font-size: 16px;
+	margin-top: 5px;
+}
+.journal input[type="checkbox"] {
+	min-height: 0;
+	width: 20px;
+	height: 20px;
+	accent-color: var(--accent);
+	vertical-align: middle;
+}
+:where(.journal) > .jRow input {
+	max-width: 150px;
+}
+.journal label {
+	margin: 12px 0 4px;
+	color: var(--muted);
+	font-size: 13px;
+	min-width: 0;
+}
+.journal button,
+.journal summary {
+	border-radius: 10px;
+	cursor: pointer;
+	background: #203336;
+	color: #def2ee;
+	padding: 9px 11px;
+	min-height: 42px;
+	font-weight: 550;
+	font-size: 14px;
+}
+.journal button:where(:hover),
+.journal summary:where(:hover) {
+	background: #2a4645;
+}
+.journal button:where(:disabled) {
+	opacity: 0.65;
+}
+.journal :is(.jSave, .jSave:hover, button[aria-pressed="true"]) {
+	color: #08241d;
+	background: var(--accent);
+}
+.journal summary {
+	margin: 14px 0;
+}
+.journal form > .jRow {
+	margin-top: 16px;
+}
+.jGrid,
+.jPeriods,
+.jResults {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+	gap: 0 10px;
+}
+.jGrid {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.jPeriods {
+	margin-top: 16px;
+	gap: 8px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.jPeriods button {
+	background: #173d38;
+	border: 1px solid #326055;
+	color: #c9fae5;
+}
+.jWeek {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	margin: 22px 0 8px;
+	gap: 5px;
+}
+.jWeek button {
+	padding: 6px 0;
+	text-transform: uppercase;
+	font-size: 11px;
+	font-weight: 500;
+	background: #142628;
+	color: var(--muted);
+}
+.jWeek button b {
+	display: block;
+	font-size: 18px;
+	color: #eef8f7;
+}
+.jWeek button[aria-pressed="true"] b {
+	color: inherit;
+}
+.jWeek button:after {
+	content: "";
+	display: block;
+	margin: 2px auto;
+	border-radius: 50%;
+	width: 5px;
+	height: 5px;
+}
+.jWeek button[data-filled="true"]:after {
+	background: var(--accent);
+}
+.jWeek button[data-filled="true"][aria-pressed="true"]:after {
+	background: #07372a;
+}
+.journal .jWarning {
+	color: #ffcf9e;
+}
+.jColumns {
+	margin: 16px 0;
+	min-inline-size: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 16px;
+}
+.jPanel {
+	padding: clamp(15px, 3vw, 24px);
+	background: #111e21;
+	border-radius: 20px;
+	border: 1px solid var(--line);
+	scroll-margin-top: 14px;
+}
+.jPanel + .jPanel {
+	margin-top: 16px;
+}
+.jPanel .jPanel {
+	border: none;
+	padding: 14px 0 0;
+}
+.jHero {
+	background: linear-gradient(110deg, #13302c, #112224);
+}
+.jHero svg {
+	color: var(--accent);
+}
+.jSearch {
+	margin: 14px 0;
+	white-space: nowrap;
+}
+.jSearch input {
+	margin: 0;
+}
+.jHabit,
+.jMoment {
+	padding: 14px 0;
+	border-bottom: 1px solid var(--line);
+	font-size: 15px;
+}
+.jHabit {
+	flex-wrap: wrap;
+}
+.journal .jHabit div b {
+	font-weight: 550;
+}
+.jHabit > div:where(:last-child) {
+	display: flex;
+	gap: 5px;
+}
+.jHabit button {
+	min-width: 40px;
+	padding: 8px;
+}
+.jMoment {
+	display: grid;
+	grid-template-columns: 62px minmax(0, 1fr);
+	gap: 8px;
+}
+.jMoment button {
+	color: var(--accent);
+	background: transparent;
+	padding: 6px 8px 2px 0;
+}
+.jResults {
+	gap: 8px;
+	margin-top: 16px;
+}
+.jResults > div {
+	padding: 12px;
+	background: #19342f;
+	border-radius: 14px;
+}
+.jResults > div + div {
+	background: #23293b;
+}
+.jResults strong {
+	display: block;
+	font-size: 22px;
+	letter-spacing: -0.04em;
+}
+.journal .jHistory {
+	width: 100%;
+	margin-bottom: 4px;
+}
+.jToast {
+	position: fixed;
+	bottom: calc(16px + env(safe-area-inset-bottom));
+	left: 50%;
+	transform: translateX(-50%);
+	max-width: calc(100% - 32px);
+	width: max-content;
+	border: 1px solid #527773;
+	background: #142e30;
+	box-shadow: 0 10px 40px #0007;
+	padding: 10px 12px 10px 18px;
+	border-radius: 16px;
+}
+@media (min-width: 830px) {
+	.jColumns {
+		grid-template-columns: 1.03fr 1fr;
+	}
+	.jColumns > div {
+		min-width: 0;
+	}
+}

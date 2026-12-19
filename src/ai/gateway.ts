@@ -26,18 +26,6 @@ import {
 	type ToolBundle,
 } from "./tools.ts";
 
-const PROVIDER_ORDER: AiProvider[] = [
-	"gemini",
-	"groq",
-	"openrouter",
-	"qwen",
-	"ollama",
-];
-
-function firstConfiguredProvider(): AiProvider | null {
-	return PROVIDER_ORDER.find((id) => isProviderConfigured(id)) ?? null;
-}
-
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const CACHE_MAX = 64;
 const BREAKER_THRESHOLD = 3;
@@ -127,6 +115,10 @@ function buildUserPrompt(
 			muscleLoad: bundle.muscleLoad,
 			workoutProgress: bundle.workoutProgress,
 			habitImpact: bundle.habitImpact,
+			energyHistory: bundle.energyHistory,
+			trainingCalendar: bundle.trainingCalendar,
+			muscleReadiness: bundle.muscleReadiness,
+			nutritionSummary: bundle.nutritionSummary,
 		},
 	};
 	return [
@@ -144,6 +136,7 @@ function checkExternalGate(
 	usedToday: number,
 	nowMs: number,
 	overrideProvider?: AiProvider,
+	overrideModel?: string,
 ):
 	| { allowed: true; provider: AiProvider; limit: number }
 	| {
@@ -153,11 +146,20 @@ function checkExternalGate(
 			limit: number;
 	  } {
 	const limit = effectiveLimit(consent);
-	const provider =
-		overrideProvider ??
-		(consent.provider && isProviderConfigured(consent.provider)
-			? consent.provider
-			: firstConfiguredProvider());
+	const provider = consent.provider;
+	if (
+		!consent.enabled ||
+		!provider ||
+		!consent.categories.length ||
+		(overrideProvider && overrideProvider !== provider) ||
+		(overrideModel && overrideModel !== consent.model)
+	)
+		return {
+			allowed: false,
+			reason: "consent_required",
+			status: "denied",
+			limit,
+		};
 	if (!provider) {
 		return {
 			allowed: false,
@@ -238,6 +240,7 @@ async function executeAi(params: {
 		state.usedToday,
 		nowMs,
 		overrideProvider,
+		overrideModel,
 	);
 
 	if (!gate.allowed) {
@@ -264,8 +267,8 @@ async function executeAi(params: {
 		if (kind === "coach") {
 			await recordAiEvent(q, owner, {
 				kind,
-				provider: overrideProvider ?? state.consent.provider ?? "local",
-				model: overrideModel ?? state.consent.model ?? "deterministic-v1",
+				provider: state.consent.provider ?? "local",
+				model: state.consent.model ?? "deterministic-v1",
 				categories: [...ALL_AI_CATEGORIES],
 				tools: localBundle.toolsUsed,
 				status: gate.status,
@@ -274,15 +277,10 @@ async function executeAi(params: {
 		return aiResponseSchema.parse(response);
 	}
 
-	const model =
-		overrideModel?.trim() ||
-		(overrideProvider && overrideProvider !== state.consent.provider
-			? defaultModelFor(gate.provider)
-			: state.consent.model?.trim() || defaultModelFor(gate.provider));
-	const activeCategories = state.consent.categories.length
-		? state.consent.categories
-		: ALL_AI_CATEGORIES;
-	const cacheKey = `${owner}:${kind}:${day}:${state.consent.revision}:${gate.provider}:${model}:${[...activeCategories].sort().join(",")}:${sha(question ?? "")}`;
+	// Only the consented model can run. Client overrides cannot widen access.
+	const model = state.consent.model?.trim() || defaultModelFor(gate.provider);
+	const activeCategories = state.consent.categories;
+	const cacheKey = `${owner}:${kind}:${days}:${day}:${state.consent.revision}:${gate.provider}:${model}:${[...activeCategories].sort().join(",")}:${sha(question ?? "")}`;
 	if (!forceRefresh) {
 		const hit = getCached(cacheKey, nowMs);
 		if (hit) return hit;
@@ -413,6 +411,10 @@ export function generateBriefing(params: {
 			"getMuscleLoad",
 			"getWorkoutProgress",
 			"getHabitImpact",
+			"getEnergyHistory",
+			"getTrainingCalendar",
+			"getMuscleReadiness",
+			"getNutritionSummary",
 		],
 	});
 }

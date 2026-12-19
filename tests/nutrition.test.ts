@@ -5,7 +5,12 @@ import { expect, test, vi } from "vitest";
 import { backup, decrypt, restore } from "../scripts/backup.ts";
 import { publicFoods } from "../src/data/foods.ts";
 import type { Database, Query } from "../src/db/connection.ts";
-import { scalePortion, sumPortions } from "../src/engines/nutrition.ts";
+import {
+	allNutrients,
+	scalePortion,
+	sumPortions,
+	sweatRate,
+} from "../src/engines/nutrition.ts";
 import { nutrition } from "../src/server/nutrition.ts";
 import { waterGoalId } from "../src/validation/nutrition.ts";
 
@@ -206,10 +211,86 @@ test("owner-scoped meal snapshots survive catalog edits, repeat submissions and 
 				expect.objectContaining({ kind: "creatine", amount: 0 }),
 			]),
 		);
+		await pg.exec(await readFile("migrations/015_nutrition.sql", "utf8"));
+		const supplement = {
+			...creatine,
+			id: randomUUID(),
+			kind: "supplement",
+			value: {
+				...creatine.value,
+				name: "Teste",
+				unit: "mg",
+				note: "omitido",
+				reminder: "11:00",
+			},
+		};
+		const sweat = {
+			...creatine,
+			id: randomUUID(),
+			kind: "sweat",
+			value: {
+				day: "2026-01-04",
+				time: "10:00",
+				activity: "Teste",
+				environment: "Interior",
+				minutes: 30,
+				before: 70,
+				after: 69.5,
+				drink: 300,
+				urine: 100,
+			},
+		};
+		const fav = {
+			kind: "favorite",
+			id: base.id,
+			previous: 0,
+			value: { active: true },
+		};
+		const old = {
+			...mealCommand,
+			id: randomUUID(),
+			value: { ...mealCommand.value, day: "2026-01-03" },
+		};
+		for (const cmd of [supplement, sweat, fav, old])
+			expect((await send(cmd)).status).toBe(200);
+		const result = await (await send()).json();
+		expect(result.advanced).toBe(true);
+		expect(result.history[0]).toMatchObject({ id: old.id });
+		expect(result.meals).toHaveLength(1);
+		expect(result.favorites[0]).toMatchObject({ active: true });
+		expect(result.habits).toHaveLength(3);
+		expect(sweatRate(result.sweat[0])).toBeCloseTo(1.4);
+		expect((await (await send(undefined, other)).json()).favorites).toEqual([]);
+		const remove = {
+			kind: "remove",
+			previous: 1,
+			id: supplement.id,
+			value: { target: "supplement" },
+		};
+		expect((await send(remove, other)).status).toBe(409);
+		expect((await send(remove)).status).toBe(200);
+		expect((await (await send(remove)).json()).record.revision).toBe(2);
+		expect((await send(supplement)).status).toBe(409);
+		expect((await (await send()).json()).habits).toHaveLength(2);
+		expect(
+			(await send({ ...remove, id: mealId, value: { target: "meal" } })).status,
+		).toBe(409);
+		expect(
+			(
+				await send({
+					...remove,
+					id: mealId,
+					previous: 2,
+					value: { target: "meal" },
+				})
+			).status,
+		).toBe(200);
+		expect((await (await send()).json()).meals).toHaveLength(0);
 		vi.stubEnv("ENABLE_NEON_DB", "true");
 		vi.stubEnv("ALLOW_REMOTE_HEALTH", "false");
 		expect((await send({ ...mealCommand, id: randomUUID() })).status).toBe(403);
 		await dest.exec(schema);
+		await dest.exec(await readFile("migrations/015_nutrition.sql", "utf8"));
 		const key = randomBytes(32);
 		const original = await db(owner, (q) => backup(q, owner, key));
 		expect(decrypt(original, key, owner).version).toBe(6);
@@ -224,3 +305,17 @@ test("owner-scoped meal snapshots survive catalog edits, repeat submissions and 
 		await dest.close();
 	}
 }, 30000);
+test("sums partial micronutrients without imputing unavailable values", () => {
+	const totals = allNutrients([
+		{ grams: 200, snapshot: food },
+		{
+			grams: 50,
+			snapshot: { ...food, per100: { ...values, sodium: 50, fiber: 0 } },
+		},
+	]);
+	expect(totals).toContainEqual({ key: "sodium", amount: 25, missing: 1 });
+	expect(totals).toContainEqual({ key: "fiber", amount: 0, missing: 1 });
+	expect(
+		sweatRate({ minutes: 60, before: 70, after: 71, drink: 0, urine: 0 }),
+	).toBeNull();
+});

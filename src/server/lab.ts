@@ -16,6 +16,7 @@ const requestSchema = z.strictObject({
 	...windowFields,
 	version: z.literal(version),
 	dryRun: z.boolean(),
+	retroactive: z.boolean().optional(),
 	settings: settingsSchema.optional(),
 });
 const filters = z.strictObject({
@@ -89,6 +90,7 @@ export async function labApi(
 				timezone,
 				input.settings ?? defaults,
 				input.dryRun,
+				input.retroactive,
 			),
 		);
 		return json({ results, inserted, configHash });

@@ -146,7 +146,7 @@ export function Night({ row, zone }: { row: Daily; zone: string }) {
 	const details = [
 		["Tempo na cama", duration(s.inBed)],
 		["Eficiência", format(s.efficiency, "%")],
-		["Cochilos", duration(s.nap)],
+		["Cochilos antes da noite", duration(s.nap)],
 		["Vigília após adormecer", duration(s.waso)],
 		["Dívida em 5 noites", duration(s.debt)],
 		["Variação do ponto médio", duration(s.schedule.variability)],
@@ -477,9 +477,9 @@ export function StrainDetail({
 					))}
 					{activities.length > 0 && (
 						<p>
-							{(row.garmin?.fitActivities ?? 0) > 0
-								? "Calculado com série contínua de FC do arquivo .FIT (FC máx. experimental 190 bpm / ref. Edwards 100, ajustável via USER_MAX_HR)."
-								: "Calculado com estimativa via FC média da atividade Garmin por ausência de arquivo .FIT (FC máx. experimental 190 bpm / ref. Edwards 100, ajustável via USER_MAX_HR)."}
+							{row.sessions.some((s) => s.estimated)
+								? "FC média disponível em parte das atividades. Sem distribuição por zona nesses trechos."
+								: "A série de FC disponível determina a cobertura."}
 						</p>
 					)}
 				</div>

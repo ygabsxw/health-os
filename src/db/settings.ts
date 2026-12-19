@@ -1,3 +1,5 @@
+import { defaults } from "../engines/contracts.ts";
+import { median } from "../engines/daily.ts";
 import { HttpError } from "../server/security.ts";
 import {
 	type BodyMeasurement,
@@ -7,6 +9,7 @@ import {
 	userSettingsBody,
 } from "../validation/settings.ts";
 import type { Query } from "./connection.ts";
+import type { GarminDaySummary } from "./records.ts";
 import { canonical } from "./records.ts";
 
 const defaultBody: UserSettingsBody = userSettingsBody.parse({});
@@ -19,25 +22,17 @@ async function isSettingsSchemaReady(q: Query) {
 	return !!row?.ready;
 }
 
-export async function loadUserMaxHr(q: Query): Promise<number | null> {
-	const [reg] = await q<{ ready: boolean }>(
-		"SELECT to_regclass('health.user_settings') IS NOT NULL AS ready",
+export async function profile(q: Query) {
+	if (!(await isSettingsSchemaReady(q))) return defaultBody;
+	const [row] = await q(
+		"SELECT body FROM health.user_settings ORDER BY revision DESC LIMIT 1",
 	);
-	if (!reg?.ready) return null;
-	const [row] = await q<{ max_hr: number | null }>(
-		`SELECT (body->'goals'->>'maxHr')::int AS max_hr
- FROM health.user_settings
- ORDER BY revision DESC LIMIT 1`,
-	);
-	const val = row?.max_hr;
-	return typeof val === "number" &&
-		Number.isFinite(val) &&
-		val >= 120 &&
-		val <= 230
-		? Math.round(val)
-		: null;
+	const result = userSettingsBody.safeParse(row?.body);
+	return result.success ? result.data : defaultBody;
 }
-
+export async function loadUserMaxHr(q: Query) {
+	return (await profile(q)).goals.maxHr;
+}
 export async function loadSettings(q: Query): Promise<{
 	ready: boolean;
 	settings: UserSettingsState;
@@ -99,6 +94,7 @@ export async function loadSettings(q: Query): Promise<{
 		body: {
 			weightKg?: number | null;
 			bodyFatPct?: number | null;
+			extra?: BodyMeasurement["extra"];
 			waistCm?: number | null;
 			note?: string;
 		};
@@ -106,13 +102,14 @@ export async function loadSettings(q: Query): Promise<{
 	}>(
 		`SELECT id, measured_at::text AS measured_at, body, created_at::text AS created_at
  FROM health.body_measurements
- ORDER BY measured_at DESC, created_at DESC LIMIT 40`,
+ ORDER BY measured_at DESC, created_at DESC LIMIT 500`,
 	);
 	const measurements: BodyMeasurement[] = measurementRows.map((row) => ({
 		id: row.id,
 		measuredAt: row.measured_at,
 		weightKg: row.body.weightKg ?? null,
 		bodyFatPct: row.body.bodyFatPct ?? null,
+		extra: row.body.extra,
 		waistCm: row.body.waistCm ?? null,
 		note: row.body.note ?? "",
 		createdAt: row.created_at,
@@ -171,6 +168,7 @@ export async function saveBodyMeasurement(
 		measuredAt: string;
 		weightKg: number | null;
 		bodyFatPct: number | null;
+		extra?: BodyMeasurement["extra"];
 		waistCm: number | null;
 		note: string;
 	},
@@ -179,6 +177,7 @@ export async function saveBodyMeasurement(
 	const body = {
 		weightKg: input.weightKg,
 		bodyFatPct: input.bodyFatPct,
+		...(input.extra?.length ? { extra: input.extra } : {}),
 		waistCm: input.waistCm,
 		note: input.note,
 	};
@@ -212,8 +211,49 @@ export async function saveBodyMeasurement(
 		measuredAt: stored.measured_at,
 		weightKg: stored.body.weightKg ?? null,
 		bodyFatPct: stored.body.bodyFatPct ?? null,
+		extra: stored.body.extra,
 		waistCm: stored.body.waistCm ?? null,
 		note: stored.body.note ?? "",
 		createdAt: stored.created_at,
 	};
+}
+
+export function modelSettings(
+	goals: UserSettingsBody["goals"],
+	garminByDay: Map<string, GarminDaySummary>,
+	fitMaxHr: number | null,
+) {
+	const envMaxHr = Number(process.env.USER_MAX_HR);
+	const observedHr = Math.max(
+		fitMaxHr ?? 0,
+		...[...garminByDay.values()].flatMap((g) =>
+			g.activities.map((a) => a.avgHr ?? 0),
+		),
+	);
+	const maxHr =
+		Number.isFinite(envMaxHr) && envMaxHr >= 120 && envMaxHr <= 230
+			? Math.round(envMaxHr)
+			: (goals.maxHr ??
+				(observedHr > 190 ? Math.min(220, Math.ceil(observedHr)) : 190));
+	const restMedian = median(
+		[...garminByDay.values()]
+			.map((g) => g.restingHeartRate)
+			.filter((n): n is number => n !== null && n < maxHr),
+	);
+	const cardioSettings = {
+		...defaults,
+		base: goals.sleepMinutes,
+		minimum: Math.min(goals.sleepMinutes, defaults.minimum),
+		maximum: Math.max(goals.sleepMinutes, defaults.maximum),
+		zones: goals.zones ?? defaults.zones,
+		maxHr,
+		restHr: restMedian !== null ? Math.round(restMedian) : null,
+		banister: "first" as const,
+		references: goals.references ?? {
+			edwards: 100,
+			exponential: 150,
+			banister: 85,
+		},
+	};
+	return cardioSettings;
 }

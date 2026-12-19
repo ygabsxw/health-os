@@ -1,6 +1,8 @@
 import { HttpError, sha } from "../server/security.ts";
 import {
+	applyTrainingChange,
 	type Command,
+	type Imported,
 	imported,
 	importKey,
 	type TrainingExtras,
@@ -52,7 +54,27 @@ async function garmin(q: Query) {
 				obj.distance <= 1e7
 					? obj.distance
 					: undefined;
+			const time =
+				typeof obj.startTimeGMT === "string"
+					? Date.parse(obj.startTimeGMT.replace(" ", "T").replace(/Z?$/, "Z"))
+					: NaN;
 			const result = imported.safeParse({
+				...(Number.isFinite(time)
+					? { start: new Date(time).toISOString() }
+					: {}),
+				...(typeof obj.maxHR === "number" && obj.maxHR > 0 && obj.maxHR <= 300
+					? { maxHr: obj.maxHR }
+					: {}),
+				...(typeof obj.calories === "number" &&
+				obj.calories >= 0 &&
+				obj.calories <= 100000
+					? { calories: obj.calories }
+					: {}),
+				...(typeof obj.movingDuration === "number" &&
+				obj.movingDuration >= 0 &&
+				obj.movingDuration <= record.duration
+					? { activeSeconds: obj.movingDuration }
+					: {}),
 				source: "garmin",
 				key: String(record.activityId),
 				day: row.day,
@@ -69,13 +91,16 @@ async function garmin(q: Query) {
 }
 export async function trainingLibrary(q: Query, ready: boolean) {
 	const [schema] = await q(
-		"SELECT to_regclass('health.training_history') IS NOT NULL AS extended",
+		"SELECT to_regclass('health.training_history') IS NOT NULL AS extended, to_regclass('health.training_plans') IS NOT NULL AS planning",
 	);
 	const extended = !!schema?.extended;
 	const added = extended ? await events(q) : [];
 	const edits = new Map<string, Workout>();
 	const extras: TrainingExtras = {
 		extended,
+		planning: !!schema?.planning,
+		plans: [],
+		settings: { model: "exponential", groups: {} },
 		originals: {},
 		templates: [],
 		imports: ready ? await garmin(q) : [],
@@ -87,10 +112,15 @@ export async function trainingLibrary(q: Query, ready: boolean) {
 				edits.set(row.entity, row.body as Workout);
 				break;
 			case "template":
-				extras.templates.push({
+			case "settings":
+			case "plan":
+			case "draft":
+			case "classification":
+				applyTrainingChange(extras, {
+					category: row.category,
 					key: row.entity,
-					...(row.body as Omit<TrainingExtras["templates"][number], "key">),
-				});
+					value: row.body,
+				} as Exclude<Command, { category: "edit" | "import" | "link" }>);
 				break;
 			case "import":
 				extras.imports.push(row.body as TrainingExtras["imports"][number]);
@@ -112,6 +142,42 @@ export async function trainingLibrary(q: Query, ready: boolean) {
 	return { ...extras, items };
 }
 
+// The caller holds the owner's training advisory lock for the whole batch.
+export async function importBatch(
+	q: Query,
+	owner: string,
+	items: Imported[],
+	now: Date,
+) {
+	const rows = new Map<string, string>();
+	for (const item of items) {
+		if (
+			!item.start ||
+			Date.parse(item.start) < Date.UTC(1900, 0, 1) ||
+			Date.parse(item.start) + item.seconds * 1000 > now.getTime()
+		)
+			throw new HttpError(400);
+		const key = importKey(item),
+			body = canonical(item);
+		if (rows.has(key) && rows.get(key) !== body) throw new HttpError(409);
+		rows.set(key, body);
+	}
+	const existing = await q<Entry>(
+		"SELECT entity,body FROM health.training_history WHERE category='import' AND entity=ANY($1::text[])",
+		[[...rows.keys()]],
+	);
+	for (const row of existing) {
+		if (rows.get(row.entity) !== canonical(row.body)) throw new HttpError(409);
+		rows.delete(row.entity);
+	}
+	if (rows.size)
+		await q(
+			`INSERT INTO health.training_history(owner_id,id,category,entity,body)
+	SELECT $1,(SELECT coalesce(max(id),0) FROM health.training_history WHERE owner_id=$1)+position_id,'import',entity,body::jsonb
+	FROM unnest($2::text[],$3::text[]) WITH ORDINALITY AS batch(entity,body,position_id)`,
+			[owner, [...rows.keys()], [...rows.values()]],
+		);
+}
 export async function trainingChange(
 	q: Query,
 	owner: string,
@@ -142,12 +208,7 @@ export async function trainingChange(
 		)
 			throw new HttpError(400);
 	} else if (category === "import") {
-		key = importKey(value);
-		if (
-			!value.start ||
-			Date.parse(value.start) + value.seconds * 1000 > now.getTime()
-		)
-			throw new HttpError(400);
+		return importBatch(q, owner, [value], now);
 	} else {
 		key = input.key;
 		if (category === "link") {
@@ -186,7 +247,7 @@ export async function trainingChange(
 	);
 	const encoded = canonical(category === "link" ? { workoutId: value } : value);
 	if (prior && canonical(prior.body) === encoded) return;
-	if (prior && category === "import") throw new HttpError(409);
+
 	await q(
 		"INSERT INTO health.training_history(owner_id,id,category,entity,body) SELECT $1,coalesce(max(id),0)+1,$2,$3,$4 FROM health.training_history WHERE owner_id=$1",
 		[owner, category, key, encoded],

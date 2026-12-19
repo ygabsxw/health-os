@@ -38,6 +38,13 @@ function exportCsv(days: ReportDay[]) {
 		"calorias_parciais",
 		"agua_ml",
 		"creatina_g",
+		"strain",
+		"volume_kg",
+		"series",
+		"bateria",
+		"peso_kg",
+		"cintura_cm",
+		"gordura_pct",
 	];
 	const csv = [
 		header.join(","),
@@ -54,6 +61,13 @@ function exportCsv(days: ReportDay[]) {
 				day.incompleteCalories ? "sim" : "",
 				day.waterMl,
 				day.creatineG,
+				day.strain,
+				day.volumeKg,
+				day.workingSets,
+				day.battery,
+				day.weightKg,
+				day.waistCm,
+				day.bodyFatPct,
 			].join(","),
 		),
 	].join("\n");
@@ -210,6 +224,7 @@ export function Insights({ today }: { today: string }) {
 				: item.workouts;
 		return {
 			...item,
+			logged: true,
 			entry,
 			workouts,
 			srpe: workouts === 0 ? 0 : item.workouts === 0 ? null : item.srpe,
@@ -217,6 +232,27 @@ export function Insights({ today }: { today: string }) {
 	});
 	const current = rows.slice(-days);
 	const previous = rows.slice(0, days);
+	const prs = current.flatMap((d) =>
+		(d.strengthBests ?? []).flatMap((x) =>
+			x.previous !== null && x.kg > x.previous ? [{ ...x, day: d.day }] : [],
+		),
+	);
+	const changes = metrics
+		.flatMap((metric) => {
+			const a = average(current, metric),
+				b = average(previous, metric);
+			if (
+				a.value === null ||
+				!b.value ||
+				a.n < 3 ||
+				b.n < 3 ||
+				a.value === b.value
+			)
+				return [];
+			return [{ metric, delta: (100 * (a.value - b.value)) / b.value }];
+		})
+		.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta))
+		.slice(0, 3);
 	const selectedEntry =
 		current.find((item) => item.day === selected)?.entry ?? null;
 
@@ -262,6 +298,7 @@ export function Insights({ today }: { today: string }) {
 										: item.workouts;
 								return {
 									...item,
+									logged: true,
 									entry,
 									workouts,
 									srpe:
@@ -432,6 +469,65 @@ export function Insights({ today }: { today: string }) {
 			{tab === "report" && (
 				<section>
 					<h2>Resumo do período</h2>
+					{changes.length > 0 && (
+						<>
+							<h3>Maiores variações relativas</h3>
+							<p>Mínimo de três dias com dados em cada período.</p>
+							{changes.map(({ metric, delta }) => (
+								<p key={metric}>
+									{reportMetrics[metric].name} · {delta > 0 ? "+" : ""}
+									{display(delta)}%
+								</p>
+							))}
+						</>
+					)}
+					{prs.length > 0 && (
+						<>
+							<h3>Recordes de carga sem aquecimento</h3>
+							{prs.map((x) => (
+								<p key={x.day + x.exercise}>
+									<a href={`/?view=calendar&day=${x.day}`}>{x.day}</a> ·{" "}
+									{x.exercise} · {display(x.previous)} → {display(x.kg)} kg
+								</p>
+							))}
+						</>
+					)}
+
+					<p>
+						{current.at(0)?.day} a {end} ·{" "}
+						{current.filter((d) => d.logged).length}/{days} dias de diário ·{" "}
+						{current.filter((d) => d.mealCount).length}/{days} dias com
+						refeições
+					</p>
+					<p>
+						{current.reduce((n, d) => n + (d.workouts ?? 0), 0)} sessões manuais
+						registradas{" "}
+						{Object.entries(
+							Object.groupBy(
+								current.flatMap((d) => d.modalities ?? []),
+								(m) => m,
+							),
+						).map(([k, v]) => (
+							<span key={k}>
+								{" "}
+								·{" "}
+								{(
+									{
+										strength: "Musculação",
+										jiu: "Jiu-Jitsu",
+										cardio: "Cardio",
+									} as Record<string, string>
+								)[k] ?? k}{" "}
+								({v?.length})
+							</span>
+						))}
+					</p>
+					<div className="actions">
+						<a href="/configuracoes?tab=body">Evolução corporal</a>
+						<a href="/treinos">Progressão e recordes</a>
+						<a href="/journal">Hábitos</a>
+						<a href={`/?day=${end}&view=recovery`}>Monitor de saúde</a>
+					</div>
 					<p>
 						As médias usam os dias com valor disponível. Calorias e água
 						representam apenas quantidades registradas.
@@ -483,6 +579,30 @@ export function Insights({ today }: { today: string }) {
 							onClick={() => exportCsv(current)}
 						>
 							Baixar CSV do período
+						</button>
+						<button
+							type="button"
+							disabled={loading}
+							onClick={() => {
+								const link = document.createElement("a");
+								link.href = URL.createObjectURL(
+									new Blob([JSON.stringify(current)], {
+										type: "application/json",
+									}),
+								);
+								link.download = "health-os-relatorio.json";
+								link.click();
+								window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+							}}
+						>
+							Baixar JSON
+						</button>
+						<button
+							type="button"
+							disabled={loading}
+							onClick={() => window.print()}
+						>
+							Imprimir ou salvar PDF
 						</button>
 					</div>
 				</section>

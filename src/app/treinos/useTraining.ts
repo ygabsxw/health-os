@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+	applyTrainingChange,
 	type Command,
 	importKey,
 	type TrainingExtras,
@@ -70,7 +71,11 @@ export function useTraining() {
 					extras.imports.push(action.value);
 				break;
 			case "template":
-				extras.templates.push({ ...action.value, key: action.key });
+			case "settings":
+			case "plan":
+			case "draft":
+			case "classification":
+				applyTrainingChange(extras, action);
 				break;
 			case "link":
 				extras.links[action.key] = action.value;
@@ -94,7 +99,15 @@ export function useTraining() {
 									importKey(previous.value) === action.key),
 						))),
 		);
-		if (!persist || !library.extended || localTarget) {
+		if (
+			!persist ||
+			!library.extended ||
+			localTarget ||
+			(!library.planning &&
+				actions.some((a) =>
+					["plan", "settings", "classification", "draft"].includes(a.category),
+				))
+		) {
 			for (const action of actions) {
 				if (action.category !== "link" || !action.value) continue;
 				const source = action.key.split(":")[0];

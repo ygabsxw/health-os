@@ -4,6 +4,7 @@ import {
 	choices,
 	defaults,
 	type Report,
+	rules,
 	type Selection,
 	type Settings,
 	shift,
@@ -69,6 +70,99 @@ function Curve({ points }: { points: (number | null)[] }) {
 				);
 			})}
 		</svg>
+	);
+}
+const factors = {
+	hrv: "HRV",
+	rhr: "Repouso",
+	sleep: "Sono",
+	other: "Estabilidade",
+	check: "Check-in",
+};
+function Simulator({
+	rows,
+	model,
+}: {
+	rows: Metrics[];
+	model: Selection["recovery"];
+}) {
+	const [weights, change] = useState<Record<keyof typeof factors, number>>({
+		...rules.weights[model],
+	});
+	const keys = Object.keys(factors) as (keyof typeof factors)[];
+	const total = keys.reduce((sum, k) => sum + weights[k], 0);
+	const simulated = rows.map(({ recovery: { signals } }) => {
+		let weight = 0,
+			sum = 0;
+		for (const k of keys) {
+			const v = signals[k];
+			if (v !== null) {
+				weight += weights[k];
+				sum += weights[k] * v;
+			}
+		}
+		if (
+			!total ||
+			signals.hrv === null ||
+			signals.rhr === null ||
+			Math.round((100 * weight) / total) / 100 < rules.minSignals
+		)
+			return null;
+		return 100 / (1 + Math.exp(-(rules.offset + (rules.slope * sum) / weight)));
+	});
+	return (
+		<details>
+			<summary>Simular pesos de Recovery · {model}</summary>
+			<p>
+				Simulação local. Os pesos são normalizados para 100%. A referência de
+				HRV e repouso continua obrigatória.
+			</p>
+			<div className="controls">
+				{keys.map((k) => (
+					<label key={k}>
+						{factors[k]} · {total ? fmt((100 * weights[k]) / total) : "—"}%
+						<input
+							type="range"
+							min={0}
+							max={100}
+							value={Math.round(weights[k] * 100)}
+							onChange={(e) =>
+								change({ ...weights, [k]: Number(e.target.value) / 100 })
+							}
+						/>
+					</label>
+				))}
+			</div>
+			<button type="button" onClick={() => change({ ...rules.weights[model] })}>
+				Restaurar pesos
+			</button>
+			<p>
+				Último dia · modelo {fmt(rows.at(-1)?.recovery[model].value ?? null)} ·
+				simulação {fmt(simulated.at(-1) ?? null)}
+			</p>
+			<Curve points={simulated} />
+			<details>
+				<summary>Comparação diária</summary>
+				<table>
+					<thead>
+						<tr>
+							<th>Data</th>
+							<th>Modelo</th>
+							<th>Simulação</th>
+						</tr>
+					</thead>
+					<tbody>
+						{rows.map((r, i) => (
+							<tr key={r.day}>
+								<td>{date(r.day)}</td>
+								<td>{fmt(r.recovery[model].value)}</td>
+								<td>{fmt(simulated[i] ?? null)}</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</details>
+		</details>
 	);
 }
 function Card({
@@ -166,9 +260,11 @@ type Saved = {
 	version: string;
 	createdAt: string;
 	configHash: string;
+	retroactive?: boolean;
 	results: Metrics;
 };
 type Props = {
+	personal?: Settings;
 	models: Selection;
 	today: string;
 	timezone: string;
@@ -176,7 +272,15 @@ type Props = {
 	save: boolean;
 	offline: boolean;
 };
-export function Lab({ models, today, ready, save, offline, timezone }: Props) {
+export function Lab({
+	personal = defaults,
+	models,
+	today,
+	ready,
+	save,
+	offline,
+	timezone,
+}: Props) {
 	const [active, setActive] = useState(models);
 	const [preview, setPreview] = useState(models);
 	const [source, setSource] = useState<"database" | "demo" | "file">(
@@ -190,7 +294,8 @@ export function Lab({ models, today, ready, save, offline, timezone }: Props) {
 	const [busy, setBusy] = useState(false);
 	const [end, setEnd] = useState(today);
 	const [days, setDays] = useState(7);
-	const [settings, setSettings] = useState(defaults);
+	const [settings, setSettings] = useState(personal);
+	const [retroactive, reprocess] = useState(true);
 	function reset() {
 		setRows([]);
 		setMessage("");
@@ -207,7 +312,9 @@ export function Lab({ models, today, ready, save, offline, timezone }: Props) {
 		setFile(null);
 		reset();
 		setPreview(active);
-		setSettings(useDemo ? demoSettings : defaults);
+		setSettings(
+			useDemo ? demoSettings : next === "database" ? personal : defaults,
+		);
 		if (useDemo) setRows(demo(shift(today, -6), today, demoSettings));
 		setEnd(today);
 		setDays(7);
@@ -240,14 +347,14 @@ export function Lab({ models, today, ready, save, offline, timezone }: Props) {
 			}
 			if (action === "history") {
 				const res = await fetch(
-					`/api/metrics?${new URLSearchParams({ from, to: end, version })}`,
+					`/api/metrics?${new URLSearchParams({ from, to: end })}`,
 				);
 				if (!res.ok) throw Error();
 				const { runs } = await res.json();
 				setSaved(runs);
 				setMessage(
 					runs.length
-						? "Histórico da versão atual disponível abaixo."
+						? "Histórico das versões disponível abaixo."
 						: "Nenhum cálculo salvo no período.",
 				);
 				return;
@@ -261,6 +368,7 @@ export function Lab({ models, today, ready, save, offline, timezone }: Props) {
 				to: end,
 				version,
 				dryRun: action !== "store",
+				retroactive,
 				settings,
 			});
 			setRows(results);
@@ -351,6 +459,29 @@ export function Lab({ models, today, ready, save, offline, timezone }: Props) {
 					modelos.
 				</p>
 			) : null}
+			{source === "database" && (
+				<div>
+					<label>
+						Base de cálculo
+						<select
+							disabled={busy}
+							value={retroactive ? "reprocess" : "strict"}
+							onChange={(e) => {
+								reset();
+								reprocess(e.target.value === "reprocess");
+							}}
+						>
+							<option value="reprocess">Reprocessar com os dados atuais</option>
+							<option value="strict">Somente dados conhecidos no dia</option>
+						</select>
+					</label>
+					<p>
+						{retroactive
+							? "Inclui sincronizações tardias e correções. Base provisória a partir de 3 dias."
+							: "Usa as leituras e check-ins disponíveis no fechamento de cada dia. Base mínima de 14 dias."}
+					</p>
+				</div>
+			)}
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
@@ -493,6 +624,11 @@ export function Lab({ models, today, ready, save, offline, timezone }: Props) {
 								? "Arquivo local"
 								: "Meus dados"}
 					</p>
+					<Simulator
+						key={preview.recovery}
+						rows={rows}
+						model={preview.recovery}
+					/>
 					<div className="cards">
 						{groups.map((g) => (
 							<Card
@@ -576,7 +712,8 @@ export function Lab({ models, today, ready, save, offline, timezone }: Props) {
 			{saved.map((r) => (
 				<details key={r.id}>
 					<summary>
-						{date(r.day)} · v{r.version} · {r.configHash.slice(0, 8)} ·{" "}
+						{date(r.day)} · {r.retroactive ? "Reprocessado" : "Histórico"} · v
+						{r.version} · {r.configHash.slice(0, 8)} ·{" "}
 						{new Date(r.createdAt).toLocaleString("pt-BR")}
 					</summary>
 					{groups.map((g) => (

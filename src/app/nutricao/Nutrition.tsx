@@ -1,13 +1,16 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { publicFoods } from "@/data/foods";
+import { shift } from "@/engines/contracts";
 import {
+	allNutrients,
 	nutrientKeys,
+	nutrientUnit,
 	recipePortions,
 	snapshotItem,
-	sumPortions,
 } from "@/engines/nutrition";
 import {
+	type FavoriteRecord,
 	type Food,
 	type FoodRecord,
 	type HabitRecord,
@@ -17,29 +20,41 @@ import {
 	nutrientLabels,
 	nutritionCommand,
 	type RecipeRecord,
+	type SweatRecord,
 	type WaterGoalRecord,
 } from "@/validation/nutrition";
 import { Habits } from "./Habits";
 import { MultimodalIntake } from "./MultimodalIntake";
 
-const format = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+const format = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const ref = (id: string, revision: number) => `${id}:${revision}`;
 const merge = <T extends { id: string }>(items: T[], item: T) => [
 	item,
 	...items.filter((existing) => existing.id !== item.id),
 ];
 
-function Totals({ items }: { items: MealRecord["items"] }) {
+function Totals({
+	items,
+	goals,
+}: {
+	goals?: NutritionLibrary["goals"];
+	items: MealRecord["items"];
+}) {
 	return (
 		<dl className="nutrition-totals">
-			{sumPortions(items).map(({ key, amount, missing }) => (
+			{allNutrients(items).map(({ key, amount, missing }) => (
 				<div key={key}>
 					<dt>{nutrientLabels[key]}</dt>
 					<dd>
 						{amount === null
 							? "—"
-							: `${format.format(amount)} ${key === "kcal" ? "kcal" : "g"}`}
+							: `${format.format(amount)} ${nutrientUnit(key)}`}
 					</dd>
+					{goals?.[key] != null && (
+						<small>
+							Meta {goals[key]} {nutrientUnit(key)}
+						</small>
+					)}
 					{amount !== null && missing > 0 && (
 						<small>Parcial · {missing} porções sem valor</small>
 					)}
@@ -49,8 +64,28 @@ function Totals({ items }: { items: MealRecord["items"] }) {
 	);
 }
 
-export function Nutrition({ today }: { today: string }) {
-	const [day, setDay] = useState(today);
+export function Nutrition({
+	today,
+	initialDay = today,
+}: {
+	today: string;
+	initialDay?: string;
+}) {
+	const [day, setDay] = useState(initialDay);
+	const [query, setQuery] = useState("");
+	const [localFavorites, setFavorites] = useState<FavoriteRecord[]>([]);
+	const [localSweat, setSweat] = useState<SweatRecord[]>([]);
+	const [hidden, hide] = useState<string[]>([]);
+	const [choices, choose] = useState<Record<number, string>>({});
+	useEffect(() => {
+		function sync() {
+			if (location.hash === "#habits") setMode("habits");
+		}
+		sync();
+		window.addEventListener("hashchange", sync);
+		return () => window.removeEventListener("hashchange", sync);
+	}, []);
+
 	const [library, setLibrary] = useState<NutritionLibrary | null>(null);
 	const [localFoods, setLocalFoods] = useState<FoodRecord[]>([]);
 	const [localMeals, setLocalMeals] = useState<MealRecord[]>([]);
@@ -115,12 +150,50 @@ export function Nutrition({ today }: { today: string }) {
 		...localFoods,
 		...publicFoods,
 	].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-	const meals = [
+	const favorites = [...localFavorites, ...(library?.favorites ?? [])];
+	const favorite = (id: string) => favorites.find((item) => item.id === id);
+	const sweat = [
+		...localSweat,
+		...(library?.sweat ?? []).filter(
+			(item) => !localSweat.some((v) => v.id === item.id),
+		),
+	].filter((item) => !hidden.includes(`sweat${item.id}`));
+	const week = [
+		...(library?.history ?? []).filter(
+			(item) => !localMeals.some((v) => v.id === item.id),
+		),
 		...(library?.meals ?? []).filter(
 			(meal) => !localMeals.some((local) => local.id === meal.id),
 		),
 		...localMeals,
-	].filter((meal) => meal.day === day);
+	]
+		.filter(
+			(item) =>
+				item.day >= shift(day, -6) &&
+				item.day <= day &&
+				!hidden.includes(`meal${item.id}`),
+		)
+		.sort((a, b) => b.day.localeCompare(a.day));
+	const meals = week.filter((item) => item.day === day);
+	const recent = Array.from(
+		new Set(week.flatMap((m) => m.items.map((i) => i.foodId))),
+	);
+	const rank = (id: string) =>
+		favorite(id)?.active
+			? -1
+			: recent.includes(id)
+				? recent.indexOf(id)
+				: Infinity;
+	foods.sort((a, b) => rank(a.id) - rank(b.id));
+	const normalize = (text: string) =>
+		text
+			.toLowerCase()
+			.normalize("NFD")
+			.replace(/[\u0300-\u036f]/g, "");
+	const matches = (food: Food) =>
+		normalize([food.name, food.aliases].join(" ")).includes(
+			normalize(query.trim()),
+		);
 	const options = new Map(
 		foods.map((food) => [ref(food.id, food.revision), food]),
 	);
@@ -129,13 +202,13 @@ export function Nutrition({ today }: { today: string }) {
 			(item) => !localRecipes.some((local) => local.id === item.id),
 		),
 		...localRecipes,
-	];
+	].filter((item) => !hidden.includes(`recipe${item.id}`));
 	const habits = [
 		...(library?.habits ?? []).filter(
 			(item) => !localHabits.some((local) => local.id === item.id),
 		),
 		...localHabits,
-	];
+	].filter((item) => !hidden.includes(item.kind + item.id));
 	const seed =
 		mode === "recipes" ? editingRecipe : (editingMeal ?? recipeDraft);
 	for (const item of seed?.items ?? []) {
@@ -155,6 +228,7 @@ export function Nutrition({ today }: { today: string }) {
 	function openMeal(value: MealRecord | null) {
 		setEditingMeal(value);
 		setRecipeDraft(null);
+		choose({});
 		setMealForm((n) => n + 1);
 		setMode("diary");
 		setRows(value?.items.map((_, index) => index) ?? [0]);
@@ -162,6 +236,7 @@ export function Nutrition({ today }: { today: string }) {
 	}
 	function openRecipe(value: RecipeRecord | null) {
 		setEditingRecipe(value);
+		choose({});
 		setMealForm((n) => n + 1);
 		setMode("recipes");
 		setRows(value?.items.map((_, index) => index) ?? [0]);
@@ -214,7 +289,10 @@ export function Nutrition({ today }: { today: string }) {
 		);
 	}
 	async function save(input: NutritionCommand) {
-		const signature = JSON.stringify({ ...input, id: null });
+		const signature = JSON.stringify({
+			...input,
+			id: input.previous || input.kind === "favorite" ? input.id : null,
+		});
 		const id =
 			retry.current?.signature === signature ? retry.current.id : input.id;
 		retry.current = { signature, id };
@@ -225,6 +303,14 @@ export function Nutrition({ today }: { today: string }) {
 			const isTool = command.kind !== "food" && command.kind !== "meal";
 			const localOnly =
 				(isTool && !library?.tools) ||
+				(["sweat", "supplement", "favorite"].includes(command.kind) &&
+					!library?.advanced) ||
+				(command.kind === "favorite" &&
+					(localFavorites.some((v) => v.id === id) ||
+						localFoods.some((v) => v.id === id))) ||
+				localSweat.some((v) => v.id === id) ||
+				(command.kind === "remove" &&
+					[...localMeals, ...localRecipes].some((v) => v.id === id)) ||
 				(command.kind === "food" &&
 					localFoods.some((item) => item.id === id)) ||
 				(command.kind === "meal" &&
@@ -258,6 +344,23 @@ export function Nutrition({ today }: { today: string }) {
 				setLibrary((current) => {
 					if (!current) return current;
 					switch (command.kind) {
+						case "remove":
+							return current;
+						case "favorite":
+							return {
+								...current,
+								favorites: merge(current.favorites ?? [], record),
+							};
+						case "sweat":
+							return { ...current, sweat: merge(current.sweat ?? [], record) };
+						case "supplement":
+							return {
+								...current,
+								habits: merge(current.habits ?? [], {
+									...record,
+									kind: "supplement",
+								}),
+							};
 						case "food":
 							return { ...current, foods: merge(current.foods, record) };
 						case "meal":
@@ -280,6 +383,23 @@ export function Nutrition({ today }: { today: string }) {
 							};
 					}
 				});
+			} else if (command.kind === "favorite") {
+				setFavorites((old) =>
+					merge(old, { ...command.value, id, revision: command.previous + 1 }),
+				);
+			} else if (command.kind === "sweat") {
+				setSweat((old) =>
+					merge(old, { ...command.value, id, revision: command.previous + 1 }),
+				);
+			} else if (command.kind === "supplement") {
+				setLocalHabits((old) =>
+					merge(old, {
+						...command.value,
+						id,
+						revision: command.previous + 1,
+						kind: "supplement",
+					}),
+				);
 			} else if (command.kind === "food") {
 				setLocalFoods((current) =>
 					merge(current, {
@@ -298,8 +418,8 @@ export function Nutrition({ today }: { today: string }) {
 					revision: command.previous + 1,
 					kind,
 				};
-				setLocalHabits((current) => merge(current, record));
-			} else {
+				setLocalHabits((current) => merge(current, record as HabitRecord));
+			} else if (command.kind !== "remove") {
 				const items = command.value.items.map((item) => {
 					const food = options.get(ref(item.foodId, item.foodRevision));
 					if (!food) throw Error();
@@ -324,6 +444,12 @@ export function Nutrition({ today }: { today: string }) {
 					setLocalMeals((current) => merge(current, meal));
 				}
 			}
+			if (command.kind === "remove") {
+				const target = command.value.target;
+				hide((old) => [...old, target + id]);
+				if (target === "meal") openMeal(null);
+				if (target === "recipe") openRecipe(null);
+			}
 			retry.current = null;
 			if (command.kind === "food") openFood(null);
 			else if (command.kind === "meal") openMeal(null);
@@ -331,7 +457,7 @@ export function Nutrition({ today }: { today: string }) {
 			setNotice(
 				persist && !localOnly
 					? "Registro salvo."
-					: "Registro adicionado nesta aba.",
+					: "Alteração temporária nesta aba.",
 			);
 			return true;
 		} catch {
@@ -408,6 +534,8 @@ export function Nutrition({ today }: { today: string }) {
 						key={day}
 						day={day}
 						habits={habits}
+						sweat={sweat}
+						defaultWater={library?.goals?.waterMl}
 						goal={localGoal ?? library?.waterGoal ?? null}
 						busy={busy || loading}
 						save={save}
@@ -433,6 +561,14 @@ export function Nutrition({ today }: { today: string }) {
 								value: {
 									name: data.get("name"),
 									source: data.get("source"),
+									aliases: data.get("aliases") || undefined,
+									serving:
+										data.get("unit") || data.get("weight")
+											? {
+													name: data.get("unit"),
+													grams: Number(data.get("weight")),
+												}
+											: undefined,
 									per100,
 								},
 							});
@@ -473,16 +609,50 @@ export function Nutrition({ today }: { today: string }) {
 								não informa.
 							</p>
 							<div className="controls">
+								<label>
+									Outros nomes
+									<input
+										name="aliases"
+										maxLength={180}
+										defaultValue={editingFood?.aliases}
+									/>
+								</label>
+								<label>
+									Unidade personalizada
+									<input
+										name="unit"
+										placeholder="Ex. concha"
+										defaultValue={editingFood?.serving?.name}
+									/>
+								</label>
+								<label>
+									Peso da unidade (g)
+									<input
+										type="number"
+										name="weight"
+										min=".001"
+										max="10000"
+										step="any"
+										defaultValue={editingFood?.serving?.grams}
+									/>
+								</label>
+							</div>
+							<div className="controls">
 								{nutrientKeys.map((key) => (
 									<label key={key}>
-										{nutrientLabels[key]} ({key === "kcal" ? "kcal" : "g"}) por
-										100 g
+										{nutrientLabels[key]} ({nutrientUnit(key)}) por 100 g
 										<input
 											name={key}
 											type="number"
 											step="any"
 											min="0"
-											max={key === "kcal" ? 1000 : 100}
+											max={
+												key === "kcal"
+													? 1000
+													: nutrientUnit(key) === "mg"
+														? 100000
+														: 100
+											}
 											defaultValue={editingFood?.per100[key] ?? undefined}
 										/>
 									</label>
@@ -502,10 +672,33 @@ export function Nutrition({ today }: { today: string }) {
 					</form>
 					<section>
 						<h2>Catálogo de alimentos</h2>
+						<label>
+							Buscar no catálogo
+							<input
+								type="search"
+								value={query}
+								onChange={(e) => setQuery(e.target.value)}
+							/>
+						</label>
 						{!foods.length && <p>Seu catálogo está vazio.</p>}
-						{foods.map((food) => (
+						{foods.filter(matches).map((food) => (
 							<article className="nutrition-card" key={food.id}>
 								<h3>{food.name}</h3>
+								<button
+									type="button"
+									aria-pressed={!!favorite(food.id)?.active}
+									disabled={busy || loading}
+									onClick={() =>
+										void save({
+											kind: "favorite",
+											id: food.id,
+											previous: favorite(food.id)?.revision ?? 0,
+											value: { active: !favorite(food.id)?.active },
+										})
+									}
+								>
+									{favorite(food.id)?.active ? "★ Favorito" : "☆ Favoritar"}
+								</button>
 								<p>{food.source} · valores por 100 g</p>
 								<Totals
 									items={[
@@ -564,8 +757,54 @@ export function Nutrition({ today }: { today: string }) {
 							</div>
 							<section aria-label="Totais do dia">
 								<h2>Totais do dia</h2>
-								<Totals items={meals.flatMap((meal) => meal.items)} />
+								<Totals
+									items={meals.flatMap((meal) => meal.items)}
+									goals={library?.goals}
+								/>
+								{meals.length > 0 && (
+									<p>
+										{
+											new Set(
+												meals.flatMap((m) => m.items.map((i) => i.foodId)),
+											).size
+										}{" "}
+										alimentos distintos. Valores parciais incluem apenas as
+										porções informadas.
+									</p>
+								)}
 							</section>
+							<details>
+								<summary>Últimos 7 dias · copiar refeição</summary>
+								{Array.from({ length: 7 }, (_, i) => shift(day, -i)).map(
+									(date) => {
+										const entries = week.filter((m) => m.day === date);
+										return (
+											<details key={date}>
+												<summary>
+													{date.split("-").reverse().join("/")} ·{" "}
+													{entries.length || "Sem"} registro(s)
+												</summary>
+												{!!entries.length && (
+													<Totals items={entries.flatMap((m) => m.items)} />
+												)}
+												{entries.map((m) => (
+													<button
+														key={m.id}
+														type="button"
+														disabled={busy || loading}
+														onClick={() =>
+															fillMealFromRecipe({ ...m, servings: 1 }, 1)
+														}
+													>
+														Copiar {m.name} {m.time}
+													</button>
+												))}
+											</details>
+										);
+									},
+								)}
+							</details>
+
 							<MultimodalIntake
 								catalog={foods}
 								disabled={busy || loading}
@@ -591,7 +830,11 @@ export function Nutrition({ today }: { today: string }) {
 									return {
 										foodId: source?.id,
 										foodRevision: source?.revision,
-										grams: Number(data.get(`grams-${row}`)),
+										grams:
+											Number(data.get(`grams-${row}`)) *
+											(data.get(`unit-${row}`) === "serving"
+												? (source?.serving?.grams ?? 1)
+												: 1),
 									};
 								});
 								const recipeMode = mode === "recipes";
@@ -606,7 +849,12 @@ export function Nutrition({ today }: { today: string }) {
 												servings: Number(data.get("servings")),
 												items,
 											}
-										: { name: data.get("name"), day, items },
+										: {
+												name: data.get("name"),
+												day,
+												items,
+												time: data.get("time") || undefined,
+											},
 								});
 								if (result.success) void save(result.data);
 								else setNotice("Confira o nome, os alimentos e as porções.");
@@ -631,6 +879,7 @@ export function Nutrition({ today }: { today: string }) {
 											name="name"
 											maxLength={80}
 											required
+											list={mode === "diary" ? "meal-names" : undefined}
 											placeholder="Ex. Almoço"
 											defaultValue={seed?.name}
 										/>
@@ -651,8 +900,40 @@ export function Nutrition({ today }: { today: string }) {
 										</label>
 									</div>
 								)}
+								{mode === "diary" && (
+									<>
+										<datalist id="meal-names">
+											{["Café da manhã", "Almoço", "Jantar", "Lanche"].map(
+												(name) => (
+													<option key={name} value={name} />
+												),
+											)}
+										</datalist>
+										<label>
+											Horário da refeição
+											<input
+												type="time"
+												name="time"
+												defaultValue={editingMeal?.time}
+											/>
+										</label>
+									</>
+								)}
+								<label>
+									Pesquisar alimentos · favoritos e recentes primeiro
+									<input
+										type="search"
+										value={query}
+										onChange={(e) => setQuery(e.target.value)}
+										placeholder="Nome ou apelido"
+									/>
+								</label>
 								{rows.map((row) => {
 									const saved = seed?.items[row];
+									const selected =
+										choices[row] ??
+										(saved ? ref(saved.foodId, saved.foodRevision) : "");
+									const portion = options.get(selected)?.serving;
 									return (
 										<div className="controls" key={row}>
 											<label>
@@ -660,25 +941,33 @@ export function Nutrition({ today }: { today: string }) {
 												<select
 													name={`food-${row}`}
 													required
-													defaultValue={
-														saved ? ref(saved.foodId, saved.foodRevision) : ""
+													value={selected}
+													onChange={(e) =>
+														choose({ ...choices, [row]: e.target.value })
 													}
 												>
 													<option value="">Selecione</option>
-													{[...options.entries()].map(([key, item]) => (
-														<option key={key} value={key}>
-															{item.name}
-															{foods.some(
-																(food) => ref(food.id, food.revision) === key,
-															)
-																? ""
-																: ` · revisão ${item.revision}`}
-														</option>
-													))}
+													{[...options.entries()]
+														.filter(
+															([key, item]) =>
+																key === selected || matches(item),
+														)
+														.map(([key, item]) => (
+															<option key={key} value={key}>
+																{item.name}
+																{foods.some(
+																	(food) => ref(food.id, food.revision) === key,
+																)
+																	? ""
+																	: ` · revisão ${item.revision}`}
+															</option>
+														))}
 												</select>
 											</label>
 											<label>
-												Porção (g)
+												{portion
+													? "Quantidade na medida selecionada"
+													: "Porção (g)"}
 												<input
 													name={`grams-${row}`}
 													type="number"
@@ -689,6 +978,17 @@ export function Nutrition({ today }: { today: string }) {
 													defaultValue={saved?.grams}
 												/>
 											</label>
+											{portion && (
+												<label>
+													Medida
+													<select key={selected} name={`unit-${row}`}>
+														<option value="g">Gramas</option>
+														<option value="serving">
+															{portion.name} ({portion.grams} g)
+														</option>
+													</select>
+												</label>
+											)}
 											{rows.length > 1 && (
 												<div className="actions">
 													<button
@@ -754,6 +1054,33 @@ export function Nutrition({ today }: { today: string }) {
 										>
 											Editar receita
 										</button>
+										<button
+											type="button"
+											disabled={busy || loading}
+											onClick={() => {
+												if (confirm("Remover receita?"))
+													void save({
+														kind: "remove",
+														id: recipe.id,
+														previous: recipe.revision,
+														value: { target: "recipe" },
+													});
+											}}
+										>
+											Remover receita
+										</button>
+										<button
+											type="button"
+											onClick={() =>
+												openRecipe({
+													...recipe,
+													id: crypto.randomUUID(),
+													revision: 0,
+												})
+											}
+										>
+											Duplicar receita
+										</button>
 									</div>
 									<form
 										onSubmit={(e) => {
@@ -791,7 +1118,9 @@ export function Nutrition({ today }: { today: string }) {
 							{!meals.length && <p>Nenhuma refeição neste dia.</p>}
 							{meals.map((meal) => (
 								<details key={meal.id}>
-									<summary>{meal.name}</summary>
+									<summary>
+										{meal.time} {meal.name}
+									</summary>
 									<ul>
 										{meal.items.map((item, index) => (
 											// biome-ignore lint/suspicious/noArrayIndexKey: Saved meal items have stable positions within a revision.
@@ -808,6 +1137,21 @@ export function Nutrition({ today }: { today: string }) {
 											onClick={() => openMeal(meal)}
 										>
 											Editar refeição
+										</button>
+										<button
+											type="button"
+											disabled={busy || loading}
+											onClick={() => {
+												if (confirm("Remover refeição?"))
+													void save({
+														kind: "remove",
+														id: meal.id,
+														previous: meal.revision,
+														value: { target: "meal" },
+													});
+											}}
+										>
+											Remover refeição
 										</button>
 									</div>
 								</details>

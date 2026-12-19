@@ -5,11 +5,11 @@ import type { Overview } from "@/engines/overview";
 import type { AiResponse } from "@/validation/ai";
 import type { Entry } from "@/validation/checkin";
 import { Checkin, Ratings } from "./Checkin";
+import { Battery, DayFlow } from "./DayFlow";
 import {
 	BriefingCard,
 	Diary,
 	GarminActivities,
-	GarminReadings,
 	History,
 	Night,
 	RecoveryDetail,
@@ -19,6 +19,8 @@ import {
 	Week,
 } from "./Details";
 import { example } from "./example";
+import { Factors, Sessions, Signals } from "./Signals";
+import { SleepPlanner } from "./SleepPlanner";
 import { clock, date, Icon, type Indicator } from "./ui";
 
 const views = {
@@ -33,7 +35,7 @@ const titles = {
 	recovery: "Recuperação",
 	strain: "Strain",
 } as const;
-type NavPage = keyof typeof views;
+
 type Page = keyof typeof titles;
 function demoBriefing(day: string): AiResponse {
 	return {
@@ -82,49 +84,62 @@ export function Dashboard({ timezone }: { timezone: string }) {
 	const active = useRef<AbortController | null>(null);
 	const briefingActive = useRef<AbortController | null>(null);
 	const focusTouched = useRef(false);
-	const refresh = useCallback(async (end?: string) => {
-		active.current?.abort();
-		const controller = new AbortController();
-		active.current = controller;
-		setBusy(true);
-		setWarning("");
-		try {
-			const response = await fetch(
-				end ? `/api/dashboard?end=${end}` : "/api/dashboard",
-				{ cache: "no-store", signal: controller.signal },
-			);
-			if (response.status === 401) {
-				window.location.replace("/");
-				return;
-			}
-			if (!response.ok) throw Error();
-			const next: Overview = await response.json();
-			if (!controller.signal.aborted) {
-				setData(next);
-				if (!focusTouched.current) {
-					const recent = next.days.slice(-7);
-					const hasRecovery = recent.some((d) => d.recovery.value !== null);
-					const hasSleep = recent.some((d) => d.sleep.score.value !== null);
-					const hasStrain = recent.some((d) => d.strain !== null);
-					if (hasRecovery) setFocus("recovery");
-					else if (hasSleep) setFocus("sleep");
-					else if (hasStrain) setFocus("strain");
-				}
-			}
-		} catch {
-			if (!controller.signal.aborted) {
-				setData(null);
-				setWarning(
-					"Não foi possível carregar seus dados. Verifique a conexão ou a configuração do banco.",
+	const refresh = useCallback(
+		async (end?: string, days = 30, background = false) => {
+			active.current?.abort();
+			const controller = new AbortController();
+			active.current = controller;
+			if (!background) setBusy(true);
+			setWarning("");
+			try {
+				const response = await fetch(
+					end
+						? `/api/dashboard?end=${end}&days=${days}`
+						: days === 30
+							? "/api/dashboard"
+							: `/api/dashboard?days=${days}`,
+					{ cache: "no-store", signal: controller.signal },
 				);
+				if (response.status === 401) {
+					window.location.replace("/");
+					return;
+				}
+				if (!response.ok) throw Error();
+				const next: Overview = await response.json();
+				if (!controller.signal.aborted) {
+					setData(next);
+					if (!focusTouched.current) {
+						const recent = next.days.slice(-7);
+						const hasRecovery = recent.some((d) => d.recovery.value !== null);
+						const hasSleep = recent.some((d) => d.sleep.score.value !== null);
+						const hasStrain = recent.some((d) => d.strain !== null);
+						if (hasRecovery) setFocus("recovery");
+						else if (hasSleep) setFocus("sleep");
+						else if (hasStrain) setFocus("strain");
+					}
+				}
+			} catch {
+				if (!controller.signal.aborted) {
+					setData(null);
+					setWarning(
+						"Não foi possível carregar seus dados. Verifique a conexão ou a configuração do banco.",
+					);
+				}
+			} finally {
+				if (!controller.signal.aborted) setBusy(false);
 			}
-		} finally {
-			if (!controller.signal.aborted) setBusy(false);
-		}
-	}, []);
+		},
+		[],
+	);
 	useEffect(() => {
-		void refresh();
-		setLight(window.matchMedia("(prefers-color-scheme: light)").matches);
+		const params = new URLSearchParams(location.search);
+		const key = params.get("view"),
+			day = params.get("day");
+		if (key && Object.hasOwn(titles, key)) setPage(key as Page);
+		void refresh(
+			day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined,
+			key === "strain" ? 90 : 30,
+		);
 		return () => active.current?.abort();
 	}, [refresh]);
 	const today = data?.today ?? localDay(new Date(), timezone);
@@ -199,13 +214,20 @@ export function Dashboard({ timezone }: { timezone: string }) {
 		setDetail(inspect);
 		setNotice("");
 		const target = day ?? today;
-		if (!data || dateKey !== target) load(target);
+		if (
+			next === "strain" &&
+			!sample &&
+			(!data || dateKey !== target || data.days.length < 90)
+		)
+			void refresh(target, 90);
+		else if (!data || dateKey !== target) load(target);
 		window.scrollTo(0, 0);
 	}
 	function toggleDemo() {
 		active.current?.abort();
 		setBusy(false);
 		setSimulation(null);
+		setBriefing(null);
 		setData(null);
 		setSample(!sample);
 		setNotice("");
@@ -320,6 +342,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 			Date.parse(data.at) - Date.parse(s.updated) > 36 * 3600000,
 	);
 	const historical =
+		page === "today" ||
 		page === "sleep" ||
 		page === "calendar" ||
 		page === "recovery" ||
@@ -332,31 +355,48 @@ export function Dashboard({ timezone }: { timezone: string }) {
 					Health OS
 				</div>
 				<nav aria-label="Principal">
-					{(Object.keys(views) as NavPage[]).map((key) => (
+					{(["today", "sleep"] as const).map((key) => (
 						<button
-							type="button"
 							key={key}
-							aria-current={page === key ? "page" : undefined}
+							type="button"
 							disabled={busy}
-							onClick={() => navigate(key)}
+							aria-current={page === key ? "page" : undefined}
+							onClick={() => navigate(key, key === "today" ? today : dateKey)}
 						>
 							<Icon name={key} />
 							{views[key]}
 						</button>
 					))}
+					<a href="/treinos">
+						<Icon name="lift" />
+						Treinos
+					</a>
+					<a href={`/nutricao?day=${dateKey}`}>
+						<Icon name="food" />
+						Nutrição
+					</a>
+					<a href="/insights">
+						<Icon name="trend" />
+						Insights
+					</a>
 				</nav>
 				<div className="railEnd">
-					<a href="/nutricao">Nutrição</a>
-					<a href="/insights">Diário e insights</a>
-					<a href="/treinos">
+					<a href={`/journal?day=${dateKey}`}>
+						<Icon name="check" />
+						Diário
+					</a>
+					<a href={`/energia?day=${dateKey}`}>
 						<Icon name="bolt" />
-						Treinos
+						Energia
 					</a>
 					<a href="/lab">
 						<Icon name="lab" />
 						Algorithm Lab
 					</a>
-					<a href="/configuracoes">Configurações</a>
+					<a href="/configuracoes">
+						<Icon name="gear" />
+						Configurações
+					</a>
 					<form method="post" action="/api/auth/logout">
 						<button type="submit">
 							<Icon name="logout" />
@@ -411,7 +451,15 @@ export function Dashboard({ timezone }: { timezone: string }) {
 				<div className="heading">
 					<div>
 						<h1>
-							{page === "calendar" && detail ? "Resumo do dia" : titles[page]}
+							{page === "today"
+								? dateKey !== today
+									? "Resumo do dia"
+									: data?.displayName
+										? `Olá, ${data.displayName}`
+										: "Seu dia"
+								: page === "calendar" && detail
+									? "Resumo do dia"
+									: titles[page]}
 						</h1>
 						<p>
 							{date(historical ? dateKey : today, {
@@ -453,16 +501,42 @@ export function Dashboard({ timezone }: { timezone: string }) {
 								<Icon name="right" />
 							</button>
 						</div>
-					) : page === "today" ? (
+					) : null}
+				</div>
+				<div className="actionRail">
+					{dateKey !== today && (
+						<button type="button" onClick={() => navigate("today")}>
+							Hoje
+						</button>
+					)}
+					{page !== "check" && dateKey === today && (
 						<button
-							type="button"
 							className="cta"
+							type="button"
 							onClick={() => navigate("check")}
 						>
-							<Icon name="check" />
+							<Icon name="check" size={17} />
 							{current ? "Editar check-in" : "Fazer check-in"}
 						</button>
-					) : null}
+					)}
+					{!sample && <a href={`/journal?day=${dateKey}`}>+ Hábito</a>}
+					<button type="button" onClick={() => navigate("calendar", dateKey)}>
+						<Icon name="calendar" size={16} />
+						Histórico
+					</button>
+					<button type="button" onClick={() => navigate("sync")}>
+						<Icon name="sync" size={16} />
+						Fontes
+					</button>
+					{!sample && (
+						<>
+							<a href={`/nutricao?day=${dateKey}`}>+ Refeição</a>
+							<a href="/treinos">+ Treino</a>
+							<a href="/configuracoes" aria-label="Preferências">
+								<Icon name="gear" size={18} />
+							</a>
+						</>
+					)}
 				</div>
 				{notice && (
 					<p className="sample" role="status">
@@ -487,6 +561,14 @@ export function Dashboard({ timezone }: { timezone: string }) {
 							{page === "today" && (
 								<>
 									<Summary row={row} models={data.models} select={view} />
+									<Battery
+										key={dateKey + String(sample)}
+										day={dateKey}
+										demo={sample}
+									/>
+									{!sample && (
+										<DayFlow key={dateKey} day={dateKey} data={data} />
+									)}
 									<div className="pair">
 										<Week
 											days={rows}
@@ -497,41 +579,73 @@ export function Dashboard({ timezone }: { timezone: string }) {
 											}}
 											open={(day) => navigate("calendar", day, true)}
 										/>
-										<section className="tile feeling">
-											<div className="bar">
-												<h2>Check-in diário</h2>
-												<Icon name="check" />
-											</div>
-											{current ? (
-												<Ratings entry={current} />
-											) : (
-												<>
-													<h3>Como você está hoje?</h3>
-													<p>
-														Registre sua energia, fadiga, estresse e dor
-														muscular.
-													</p>
-												</>
-											)}
-											<button
-												type="button"
-												className="textBtn"
-												onClick={() => navigate("check")}
-											>
-												{current ? "Revisar respostas" : "Começar"}{" "}
-												<Icon name="arrow" size={17} />
-											</button>
-										</section>
+										{dateKey === today ? (
+											<section className="tile feeling">
+												<div className="bar">
+													<h2>Check-in diário</h2>
+													<Icon name="check" />
+												</div>
+												{current ? (
+													<Ratings entry={current} />
+												) : (
+													<>
+														<h3>Como você está hoje?</h3>
+														<p>
+															Registre sua energia, fadiga, estresse e dor
+															muscular.
+														</p>
+													</>
+												)}
+												<button
+													type="button"
+													className="textBtn"
+													onClick={() => navigate("check")}
+												>
+													{current ? "Revisar respostas" : "Começar"}{" "}
+													<Icon name="arrow" size={17} />
+												</button>
+											</section>
+										) : (
+											<section className="tile feeling">
+												<h2>Check-in</h2>
+												{row.checkin ? (
+													<Ratings entry={row.checkin} />
+												) : (
+													<p>Sem respostas registradas.</p>
+												)}
+												{!sample && (
+													<a
+														className="textBtn"
+														href={`/journal?day=${dateKey}`}
+													>
+														Abrir diário ↗
+													</a>
+												)}
+											</section>
+										)}
 									</div>
-									<BriefingCard
-										briefing={briefing}
-										busy={briefingBusy}
-										sample={sample}
-										onRefresh={() => void loadBriefing(true)}
-									/>
-									<GarminReadings
-										garmin={row.garmin}
-										batteryFallback={data.battery}
+									{dateKey === today && (
+										<BriefingCard
+											briefing={briefing}
+											busy={briefingBusy}
+											sample={sample}
+											onRefresh={() => void loadBriefing(true)}
+										/>
+									)}
+									<Signals
+										days={rows}
+										open={(day) => navigate("calendar", day, true)}
+										initial={sample ? 0 : 3}
+										expand={
+											sample
+												? undefined
+												: (n) =>
+														void refresh(
+															dateKey,
+															n > 90 ? 365 : n > 30 ? 180 : 90,
+															true,
+														)
+										}
 									/>
 									<GarminActivities activities={row.garmin?.activities ?? []} />
 									<button
@@ -554,7 +668,31 @@ export function Dashboard({ timezone }: { timezone: string }) {
 									</button>
 								</>
 							)}
-							{page === "sleep" && <Night row={row} zone={data.zone} />}
+							{page === "sleep" && (
+								<>
+									<Night row={row} zone={data.zone} />
+									<SleepPlanner
+										key={dateKey}
+										data={data}
+										reload={() => load(dateKey)}
+									/>
+									<Signals
+										initial={1}
+										days={rows}
+										open={(day) => navigate("sleep", day)}
+										expand={
+											sample
+												? undefined
+												: (n) =>
+														void refresh(
+															dateKey,
+															n > 90 ? 365 : n > 30 ? 180 : 90,
+															true,
+														)
+										}
+									/>
+								</>
+							)}
 							{page === "recovery" && (
 								<>
 									<button
@@ -564,6 +702,12 @@ export function Dashboard({ timezone }: { timezone: string }) {
 									>
 										<Icon name="left" /> Voltar para Hoje
 									</button>
+									<Factors row={row} data={data} />
+									<Signals
+										days={rows}
+										initial={0}
+										open={(day) => navigate("recovery", day)}
+									/>
 									<RecoveryDetail
 										row={row}
 										models={data.models}
@@ -583,6 +727,22 @@ export function Dashboard({ timezone }: { timezone: string }) {
 									>
 										<Icon name="left" /> Voltar para Hoje
 									</button>
+									<Sessions row={row} data={data} />
+									<Signals
+										days={rows}
+										initial={2}
+										expand={
+											sample
+												? undefined
+												: (n) =>
+														void refresh(
+															dateKey,
+															n > 90 ? 365 : n > 30 ? 180 : 90,
+															true,
+														)
+										}
+										open={(day) => navigate("strain", day)}
+									/>
 									<StrainDetail
 										row={row}
 										openSources={() => navigate("sync")}
@@ -600,6 +760,14 @@ export function Dashboard({ timezone }: { timezone: string }) {
 											<Icon name="left" /> Voltar ao histórico
 										</button>
 										<Diary row={row} models={data.models} select={view} />
+										<Battery
+											key={`energy${dateKey}`}
+											day={dateKey}
+											demo={sample}
+										/>
+										{!sample && (
+											<DayFlow key={dateKey} day={dateKey} data={data} />
+										)}
 										<Week
 											days={rows}
 											focus={focus}
@@ -650,7 +818,10 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						<Icon name="lab" />
 						Algorithm Lab
 					</a>
-					<a href="/configuracoes">Configurações</a>
+					<a href="/configuracoes">
+						<Icon name="gear" />
+						Configurações
+					</a>
 					<form method="post" action="/api/auth/logout">
 						<button type="submit">
 							<Icon name="logout" />

@@ -1,0 +1,136 @@
+.training-links,
+.muscle-legend,
+.muscle-list,
+.anatomy,
+.muscle-title,
+.training-toolbar {
+	display: flex;
+	gap: 12px;
+	flex-wrap: wrap;
+	align-items: center;
+}
+.training-links {
+	margin: 16px 0 28px;
+	font-size: 0.9rem;
+}
+.training-links a {
+	border-bottom: 1px solid var(--line);
+	padding: 8px 0;
+}
+.ready-map {
+	border-block: 1px solid var(--line);
+	padding: 24px 0;
+	margin: 24px 0;
+	scroll-margin-top: 1rem;
+}
+.ready-map h2,
+.training-calendar h2 {
+	font-size: 1.5rem;
+	letter-spacing: -0.04em;
+	font-weight: 600;
+}
+.ready-layout {
+	display: grid;
+	gap: 24px;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+	margin: 1rem 0;
+}
+.anatomy {
+	justify-content: center;
+	flex-wrap: nowrap;
+	padding: 12px;
+	background: radial-gradient(ellipse, #23524960, transparent 70%);
+}
+.anatomy figure {
+	width: min(45%, 190px);
+	text-align: center;
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+.anatomy svg {
+	width: 100%;
+}
+.anatomy path[stroke] {
+	cursor: pointer;
+	transition: fill 0.2s;
+}
+.anatomy path[stroke]:hover {
+	stroke: white;
+	stroke-width: 2;
+}
+.muscle-legend {
+	justify-content: center;
+	color: var(--muted);
+	font-size: 0.78rem;
+}
+.muscle-legend i {
+	display: inline-block;
+	height: 9px;
+	width: 9px;
+	border-radius: 50%;
+	margin-right: 5px;
+}
+.muscle-list {
+	gap: 6px;
+	margin-top: 12px;
+}
+.muscle-list button {
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	font-size: 0.84rem;
+	padding: 9px;
+}
+.muscle-list button[aria-pressed="true"] {
+	border-color: var(--accent);
+}
+.muscle-title {
+	justify-content: space-between;
+}
+.muscle-title strong {
+	font-size: 2rem;
+	color: var(--accent);
+}
+.muscle-detail,
+.training-calendar {
+	padding: 18px;
+	border: 1px solid var(--line);
+	border-radius: 20px;
+	min-width: 0;
+}
+.muscle-detail h3 {
+	font-size: 1.25rem;
+}
+.muscle-detail p,
+.training-calendar p {
+	margin: 8px 0;
+}
+.training-calendar {
+	margin: 26px 0;
+}
+.training-calendar .calendar-days {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: 4px;
+}
+.calendar-days button {
+	border: 1px solid var(--line);
+	padding: 6px 0;
+	border-radius: 8px;
+}
+.calendar-days button[aria-pressed="true"] {
+	background: var(--accent);
+	color: var(--page);
+}
+.calendar-days small {
+	display: block;
+	font-size: 0.68rem;
+}
+@media (max-width: 760px) {
+	.ready-layout {
+		grid-template-columns: 1fr;
+	}
+	.muscle-detail,
+	.training-calendar {
+		padding: 12px;
+	}
+}

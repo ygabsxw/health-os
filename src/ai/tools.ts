@@ -1,14 +1,20 @@
 import type { Query } from "../db/connection.ts";
+import { energyReport } from "../db/energy.ts";
 import { reportDays } from "../db/insights.ts";
+import { readJournal } from "../db/journal.ts";
 import { compute, selection } from "../db/lab.ts";
 import { garminDaily, maxGarminHr } from "../db/records.ts";
+import { modelSettings, profile } from "../db/settings.ts";
 import { trainingLibrary } from "../db/training.ts";
-import { defaults, shift } from "../engines/contracts.ts";
-import { median } from "../engines/daily.ts";
+import { localDay, shift } from "../engines/contracts.ts";
+
 import { association, average } from "../engines/insights.ts";
+import { impact } from "../engines/journal.ts";
+import { muscleSummary } from "../engines/muscle.ts";
 import { summarize } from "../engines/overview.ts";
 import { muscles, trainingSummary } from "../engines/training.ts";
 import type { AiCategory, AiToolName } from "../validation/ai.ts";
+import { catalog, clockTime, type JournalData } from "../validation/journal.ts";
 
 export const ALL_AI_CATEGORIES: readonly AiCategory[] = [
 	"recovery",
@@ -24,6 +30,10 @@ export const TOOL_CATEGORIES: Record<AiToolName, AiCategory> = {
 	getMuscleLoad: "training",
 	getWorkoutProgress: "training",
 	getHabitImpact: "habits",
+	getTrainingCalendar: "training",
+	getMuscleReadiness: "training",
+	getNutritionSummary: "nutrition",
+	getEnergyHistory: "recovery",
 };
 
 export type RecoveryTrendResult = {
@@ -91,11 +101,14 @@ export type WorkoutProgressResult = {
 		exercise: string;
 		maxKg: number;
 		estimated1Rm: number | null;
+		first: { day: string; kg: number } | null;
+		last: { day: string; kg: number } | null;
 	}>;
 };
 
 export type HabitImpactResult = {
 	windowDays: number;
+	journal: ReturnType<typeof journalComparisons>;
 	averages: {
 		sleepMinutes: number | null;
 		energy: number | null;
@@ -118,6 +131,10 @@ export type HabitImpactResult = {
 
 export type ToolBundle = {
 	toolsUsed: AiToolName[];
+	energyHistory: Awaited<ReturnType<typeof getEnergyHistory>> | null;
+	muscleReadiness: ReturnType<typeof getMuscleReadiness> | null;
+	trainingCalendar: ReturnType<typeof getTrainingCalendar> | null;
+	nutritionSummary: ReturnType<typeof getNutritionSummary> | null;
 	recoveryTrend: RecoveryTrendResult | null;
 	sleepStatistics: SleepStatisticsResult | null;
 	muscleLoad: MuscleLoadResult | null;
@@ -143,31 +160,11 @@ async function computeOverviewWindow(
 		garminDaily(q, from, end, at),
 		maxGarminHr(q, at),
 	]);
-	const envMaxHr = Number(process.env.USER_MAX_HR);
-	const observedHr = Math.max(
-		fitMaxHr ?? 0,
-		...[...garminByDay.values()].flatMap((g) =>
-			g.activities.map((a) => a.avgHr ?? 0),
-		),
+	const cardioSettings = modelSettings(
+		(await profile(q)).goals,
+		garminByDay,
+		fitMaxHr,
 	);
-	const maxHr =
-		Number.isFinite(envMaxHr) && envMaxHr >= 120 && envMaxHr <= 230
-			? Math.round(envMaxHr)
-			: observedHr > 190
-				? Math.min(220, Math.ceil(observedHr))
-				: 190;
-	const restMedian = median(
-		[...garminByDay.values()]
-			.map((g) => g.restingHeartRate)
-			.filter((n): n is number => n !== null && n < maxHr),
-	);
-	const cardioSettings = {
-		...defaults,
-		maxHr,
-		restHr: restMedian !== null ? Math.round(restMedian) : null,
-		banister: "first" as const,
-		references: { edwards: 100, exponential: 150, banister: 85 },
-	};
 	const { results, checkins } = await compute(
 		q,
 		owner,
@@ -282,15 +279,15 @@ async function loadWorkouts(q: Query) {
 		"SELECT to_regclass('health.workouts') IS NOT NULL AS ready",
 	);
 	const lib = await trainingLibrary(q, !!schema?.ready);
-	return lib.items;
+	return lib;
 }
 
 export async function getMuscleLoad(
 	q: Query,
 	now: Date,
-	precomputedItems?: Awaited<ReturnType<typeof loadWorkouts>>,
+	precomputedItems?: Awaited<ReturnType<typeof loadWorkouts>>["items"],
 ): Promise<MuscleLoadResult> {
-	const items = precomputedItems ?? (await loadWorkouts(q));
+	const items = precomputedItems ?? (await loadWorkouts(q)).items;
 	const summary = trainingSummary(items, now.getTime());
 	const activeRegions = [...summary.regions.entries()]
 		.filter(([, val]) => val.sets > 0 || val.residual > 0.05 || val.jiu > 0)
@@ -318,15 +315,39 @@ export async function getWorkoutProgress(
 	now: Date,
 	timezone: string,
 	precomputedRows?: Awaited<ReturnType<typeof computeOverviewWindow>>,
-	precomputedItems?: Awaited<ReturnType<typeof loadWorkouts>>,
+	precomputedItems?: Awaited<ReturnType<typeof loadWorkouts>>["items"],
 ): Promise<WorkoutProgressResult> {
 	const [items, rows] = await Promise.all([
-		precomputedItems ? Promise.resolve(precomputedItems) : loadWorkouts(q),
+		precomputedItems
+			? Promise.resolve(precomputedItems)
+			: loadWorkouts(q).then((lib) => lib.items),
 		precomputedRows
 			? Promise.resolve(precomputedRows)
 			: computeOverviewWindow(q, owner, end, Math.min(days, 14), now, timezone),
 	]);
-	const summary = trainingSummary(items, now.getTime());
+	const from = shift(end, 1 - days);
+	const windowItems = items
+		.filter((item) => {
+			const start = new Date(item.startedAt);
+			const day = localDay(start, timezone);
+			return (
+				day >= from &&
+				day <= end &&
+				start.getTime() + item.minutes * 60000 <= now.getTime()
+			);
+		})
+		.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+	const summary = trainingSummary(windowItems, now.getTime());
+	const progression = new Map<string, { day: string; kg: number }[]>();
+	for (const item of windowItems) {
+		const day = localDay(new Date(item.startedAt), timezone);
+		for (const r of trainingSummary([item], now.getTime()).records) {
+			const key = r.exercise.normalize("NFC").toLocaleLowerCase("pt-BR");
+			const series = progression.get(key) ?? [];
+			series.push({ day, kg: r.kg });
+			progression.set(key, series);
+		}
+	}
 	const recentGarminActivities = rows.flatMap((row) =>
 		(row.garmin?.activities ?? []).map((act) => ({
 			day: row.day,
@@ -348,72 +369,226 @@ export async function getWorkoutProgress(
 			nogiCount: summary.loads.nogi.count,
 			nogiSrpe: summary.loads.nogi.srpe,
 		},
-		topRecords: summary.records.slice(0, 6).map((r) => ({
-			exercise: r.exercise,
-			maxKg: r.kg,
-			estimated1Rm: round1(r.estimate),
-		})),
+		topRecords: summary.records.slice(0, 20).map((r) => {
+			const series = progression.get(
+				r.exercise.normalize("NFC").toLocaleLowerCase("pt-BR"),
+			);
+			return {
+				first: series?.at(0) ?? null,
+				last: series?.at(-1) ?? null,
+				exercise: r.exercise,
+				maxKg: r.kg,
+				estimated1Rm: round1(r.estimate),
+			};
+		}),
 	};
 }
 
-export async function getHabitImpact(
+type Library = Awaited<ReturnType<typeof loadWorkouts>>;
+type Records = Awaited<ReturnType<typeof reportDays>>["records"];
+type Consent = ReadonlySet<AiCategory>;
+
+export function getTrainingCalendar(
+	lib: Library,
+	end: string,
+	days: number,
+	zone: string,
+) {
+	const from = shift(end, 1 - days);
+	const sessions = lib.items
+		.map((item) => ({
+			day: localDay(new Date(item.startedAt), zone),
+			kind: item.kind,
+			evening: clockTime(new Date(item.startedAt), zone) >= "18:00",
+			minutes: item.minutes,
+		}))
+		.filter((s) => s.day >= from && s.day <= end)
+		.sort((a, b) => a.day.localeCompare(b.day));
+	const plans = (lib.plans ?? [])
+		.filter((p) => p.day >= end && p.day <= shift(end, 6) && !p.cancelled)
+		.map(({ day, kind, minutes, done }) => ({ day, kind, minutes, done }));
+	return {
+		from,
+		end,
+		manualCount: sessions.length,
+		recentManual: sessions.slice(-14),
+		plans: plans.slice(0, 14),
+	};
+}
+
+export function getMuscleReadiness(lib: Library, now: Date) {
+	return {
+		model: lib.settings?.model ?? "exponential",
+		regions: muscleSummary(lib.items, now.getTime(), lib.settings).slice(0, 8),
+	};
+}
+
+export function getNutritionSummary(records: Records) {
+	const meals = records.filter((r) => r.mealCount);
+	const complete = meals.filter(
+		(r) => !r.incompleteCalories && r.calories !== null,
+	);
+	return {
+		from: records.at(0)?.day,
+		to: records.at(-1)?.day,
+		meals: meals.reduce((n, r) => n + r.mealCount, 0),
+		mealDays: meals.length,
+		calorieDays: complete.length,
+		averageLoggedKcal: round1(average(complete, "calories").value),
+		averageWaterMl: round1(average(records, "waterMl").value),
+		averageCreatineG: round1(average(records, "creatineG").value),
+	};
+}
+
+export async function getEnergyHistory(
 	q: Query,
 	owner: string,
 	end: string,
 	days: number,
 	now: Date,
-	timezone: string,
-	includeNutrition: boolean,
-): Promise<HabitImpactResult> {
-	const from = shift(end, -(days - 1));
-	const { records } = await reportDays(q, owner, from, end, now, timezone);
-	const sleepVsEnergy = association(records, "sleepMinutes", "energy", 0);
-	const srpeVsNextSleep = association(records, "srpe", "sleepMinutes", 1);
+	zone: string,
+	allowed: Consent,
+) {
+	if (!allowed.has("recovery")) return [];
+	const [schema] = await q(
+		"SELECT to_regclass('health.energy_selections') IS NOT NULL AS ready",
+	);
+	if (!schema?.ready) return [];
+	const { history } = await energyReport(
+		q,
+		owner,
+		end,
+		days,
+		end,
+		zone,
+		now.toISOString(),
+		false,
+	);
+	const health =
+		allowed.has("training") && allowed.has("sleep") && allowed.has("habits");
+	return history.map((row) => ({
+		day: row.day,
+		garmin: row.garmin,
+		health: health ? row.health : null,
+	}));
+}
+
+function journalComparisons(
+	data: JournalData | null,
+	from: string,
+	to: string,
+	allowed: Consent,
+) {
+	if (!data || !allowed.has("habits")) return [];
+	return catalog(data.entries)
+		.flatMap((h) => {
+			if (h.type !== "boolean" || h.paused) return [];
+			const category: AiCategory | undefined = (
+				{
+					Sono: "sleep",
+					Treino: "training",
+					Recuperação: "recovery",
+					Nutrição: "nutrition",
+					Hidratação: "nutrition",
+					Suplementos: "nutrition",
+				} as Partial<Record<typeof h.group, AiCategory>>
+			)[h.group];
+			if (category && !allowed.has(category)) return [];
+			const targets = ["energy", "hrv", "recovery", "sleep"] as const;
+			return targets.flatMap((target) => {
+				if (
+					target !== "energy" &&
+					!allowed.has(target === "sleep" ? "sleep" : "recovery")
+				)
+					return [];
+				const result = impact(data, h, {
+					from,
+					to,
+					lag: 1,
+					weekday: "",
+					modality: "",
+					threshold: "",
+					target,
+				});
+				return result.delta === null
+					? []
+					: [
+							{
+								habit: h.name,
+								nextDay: target,
+								yes: result.a.n,
+								no: result.b.n,
+								delta: round1(result.delta),
+								limited: result.limited,
+							},
+						];
+			});
+		})
+		.sort((a, b) => Math.min(b.yes, b.no) - Math.min(a.yes, a.no))
+		.slice(0, 16);
+}
+
+export function getHabitImpact(
+	records: Records,
+	data: JournalData | null,
+	end: string,
+	days: number,
+	allowed: Consent,
+): HabitImpactResult {
+	const sleep = allowed.has("sleep"),
+		training = allowed.has("training"),
+		nutrition = allowed.has("nutrition");
+	const associations: HabitImpactResult["associations"] = [];
+	function add(label: string, result: ReturnType<typeof association>) {
+		associations.push({
+			label,
+			n: result.n,
+			spearmanRho:
+				result.value === null ? null : Math.round(result.value * 100) / 100,
+		});
+	}
+	if (sleep)
+		add(
+			"Duração do sono vs Energia no mesmo dia",
+			association(records, "sleepMinutes", "energy", 0),
+		);
+	if (sleep && training)
+		add(
+			"Carga sRPE vs Duração do sono seguinte",
+			association(records, "srpe", "sleepMinutes", 1),
+		);
+	const mean = (metric: Parameters<typeof average>[1], enabled = true) =>
+		enabled ? round1(average(records, metric).value) : null;
 	return {
 		windowDays: days,
+		journal: journalComparisons(data, shift(end, 1 - days), end, allowed),
 		averages: {
-			sleepMinutes: round1(average(records, "sleepMinutes").value),
-			energy: round1(average(records, "energy").value),
-			fatigue: round1(average(records, "fatigue").value),
-			recovery: round1(average(records, "recovery").value),
-			workouts: round1(average(records, "workouts").value),
-			srpe: round1(average(records, "srpe").value),
-			calories: includeNutrition
-				? round1(average(records, "calories").value)
-				: null,
-			waterMl: includeNutrition
-				? round1(average(records, "waterMl").value)
-				: null,
-			creatineG: includeNutrition
-				? round1(average(records, "creatineG").value)
-				: null,
+			sleepMinutes: mean("sleepMinutes", sleep),
+			energy: mean("energy"),
+			fatigue: mean("fatigue"),
+			recovery: mean("recovery", allowed.has("recovery")),
+			workouts: mean("workouts", training),
+			srpe: mean("srpe", training),
+			calories: mean("calories", nutrition),
+			waterMl: mean("waterMl", nutrition),
+			creatineG: mean("creatineG", nutrition),
 		},
-		caffeineDays: records
-			.filter((r) => r.entry?.caffeineMg != null)
-			.map((r) => ({ day: r.day, mg: r.entry?.caffeineMg ?? 0 }))
-			.slice(-7),
-		restDays: records
-			.filter((r) => r.entry?.rest)
-			.map((r) => r.day)
-			.slice(-7),
-		associations: [
-			{
-				label: "Duração do sono vs Energia no mesmo dia",
-				n: sleepVsEnergy.n,
-				spearmanRho:
-					sleepVsEnergy.value !== null
-						? Math.round(sleepVsEnergy.value * 100) / 100
-						: null,
-			},
-			{
-				label: "Carga sRPE vs Duração do sono seguinte",
-				n: srpeVsNextSleep.n,
-				spearmanRho:
-					srpeVsNextSleep.value !== null
-						? Math.round(srpeVsNextSleep.value * 100) / 100
-						: null,
-			},
-		],
+		caffeineDays: nutrition
+			? records
+					.flatMap((r) =>
+						r.entry?.caffeineMg != null
+							? [{ day: r.day, mg: r.entry.caffeineMg }]
+							: [],
+					)
+					.slice(-7)
+			: [],
+		restDays: training
+			? records
+					.filter((r) => r.entry?.rest)
+					.map((r) => r.day)
+					.slice(-7)
+			: [],
+		associations,
 	};
 }
 
@@ -436,13 +611,19 @@ export function selectToolsForQuestion(question: string): AiToolName[] {
 		)
 	)
 		selected.add("getWorkoutProgress");
-	if (
-		/hábit|habit|cafe|café|água|agua|creatina|caloria|diário|diario|nutri|alimenta|descanso|correla/.test(
-			text,
-		)
-	)
+	if (/hábit|habit|cafe|café|diário|diario|descanso|correla/.test(text))
 		selected.add("getHabitImpact");
 
+	if (/bateria|battery|energia/.test(text)) selected.add("getEnergyHistory");
+	if (/prontid|readiness|múscul|muscul|recuperação muscular/.test(text))
+		selected.add("getMuscleReadiness");
+	if (/nutri|refei|alimenta|caloria|kcal|hidrat|água|agua|creatina/.test(text))
+		selected.add("getNutritionSummary");
+	if (/agenda|calend|planej|program|jiu|treinos/.test(text))
+		selected.add("getTrainingCalendar");
+	if (/supino|agachamento|remada|terra/.test(text))
+		selected.add("getWorkoutProgress");
+	if (/journal|medita|check-in/.test(text)) selected.add("getHabitImpact");
 	if (!selected.size) {
 		return [
 			"getRecoveryTrend",
@@ -469,25 +650,33 @@ export async function runAuthorizedTools(
 	const toolsUsed = requestedTools.filter((tool) =>
 		allowed.has(TOOL_CATEGORIES[tool]),
 	);
-	const includeNutrition = allowed.has("nutrition");
+	const uses = (tool: AiToolName) => toolsUsed.includes(tool);
 	const needsOverview =
-		toolsUsed.includes("getRecoveryTrend") ||
-		toolsUsed.includes("getSleepStatistics") ||
-		toolsUsed.includes("getWorkoutProgress");
+		uses("getRecoveryTrend") ||
+		uses("getSleepStatistics") ||
+		uses("getWorkoutProgress");
 	const needsWorkouts =
-		toolsUsed.includes("getMuscleLoad") ||
-		toolsUsed.includes("getWorkoutProgress");
-
-	const [sharedRows, sharedWorkouts, habitImpact] = await Promise.all([
+		uses("getMuscleLoad") ||
+		uses("getWorkoutProgress") ||
+		uses("getTrainingCalendar") ||
+		uses("getMuscleReadiness");
+	const from = shift(end, 1 - days);
+	const [sharedRows, lib, report, journal, energyHistory] = await Promise.all([
 		needsOverview
 			? computeOverviewWindow(q, owner, end, days, now, timezone)
-			: Promise.resolve(undefined),
-		needsWorkouts ? loadWorkouts(q) : Promise.resolve(undefined),
-		toolsUsed.includes("getHabitImpact")
-			? getHabitImpact(q, owner, end, days, now, timezone, includeNutrition)
-			: Promise.resolve(null),
+			: undefined,
+		needsWorkouts ? loadWorkouts(q) : undefined,
+		uses("getHabitImpact") || uses("getNutritionSummary")
+			? reportDays(q, owner, from, end, now, timezone)
+			: null,
+		uses("getHabitImpact")
+			? readJournal(q, owner, from, end, timezone, now)
+			: null,
+		uses("getEnergyHistory")
+			? getEnergyHistory(q, owner, end, days, now, timezone, allowed)
+			: null,
 	]);
-
+	const sharedWorkouts = lib?.items;
 	const [recoveryTrend, sleepStatistics, muscleLoad, workoutProgress] =
 		await Promise.all([
 			toolsUsed.includes("getRecoveryTrend")
@@ -514,10 +703,39 @@ export async function runAuthorizedTools(
 		]);
 	return {
 		toolsUsed,
-		recoveryTrend,
+		recoveryTrend: recoveryTrend
+			? {
+					days: recoveryTrend.days.map((row) => ({
+						...row,
+						reasons:
+							allowed.has("sleep") &&
+							allowed.has("habits") &&
+							allowed.has("training")
+								? row.reasons
+								: [],
+						strain: allowed.has("training") ? row.strain : null,
+						energy: allowed.has("habits") ? row.energy : null,
+						fatigue: allowed.has("habits") ? row.fatigue : null,
+					})),
+				}
+			: null,
 		sleepStatistics,
 		muscleLoad,
 		workoutProgress,
-		habitImpact,
+		habitImpact:
+			report && uses("getHabitImpact")
+				? getHabitImpact(report.records, journal, end, days, allowed)
+				: null,
+		nutritionSummary:
+			report && uses("getNutritionSummary")
+				? getNutritionSummary(report.records)
+				: null,
+		muscleReadiness:
+			lib && uses("getMuscleReadiness") ? getMuscleReadiness(lib, now) : null,
+		trainingCalendar:
+			lib && uses("getTrainingCalendar")
+				? getTrainingCalendar(lib, end, days, timezone)
+				: null,
+		energyHistory,
 	};
 }

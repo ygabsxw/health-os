@@ -122,6 +122,20 @@ async function main() {
 			);
 			if (!settings.ready)
 				await pool.query(await readFile("migrations/010_settings.sql", "utf8"));
+			for (const [marker, file] of [
+				["journal_revisions", "011_journal"],
+				["training_plans", "012_training"],
+				["energy_runs", "013_energy"],
+				["sleep_revisions", "014_sleep"],
+				["nutrition_activity_days", "015_nutrition"],
+			] as const) {
+				const { rows } = await pool.query(
+					"SELECT to_regclass($1) IS NOT NULL AS ready",
+					[`health.${marker}`],
+				);
+				if (!rows[0].ready)
+					await pool.query(await readFile(`migrations/${file}.sql`, "utf8"));
+			}
 
 			return;
 		}

@@ -7,7 +7,7 @@
   },
   "scripts": {
     "lint": "biome check scripts tests src e2e *.ts *.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "build": "NEXT_TELEMETRY_DISABLED=1 next build --webpack",
     "test": "vitest run --dir tests",
     "poc": "node scripts/poc/cli.ts",

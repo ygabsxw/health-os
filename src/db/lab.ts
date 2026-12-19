@@ -1,5 +1,6 @@
 import {
 	type Day,
+	defaults,
 	initial,
 	localDay,
 	rules,
@@ -11,10 +12,15 @@ import {
 	version,
 } from "../engines/contracts.ts";
 import { backfill, median, type Snapshot } from "../engines/daily.ts";
+import { load } from "../engines/load.ts";
+import { sleepSignals } from "../engines/planner.ts";
 import { sha } from "../server/security.ts";
 import { journal } from "./checkins.ts";
 import type { Query } from "./connection.ts";
-import { canonical } from "./records.ts";
+import { journalSignals } from "./journal-signals.ts";
+import { canonical, garminDaily, maxGarminHr } from "./records.ts";
+import { modelSettings, profile } from "./settings.ts";
+import { type SleepEdit, sleepEdits } from "./sleep.ts";
 
 export async function selection(q: Query) {
 	const [schema] = await q(
@@ -22,7 +28,7 @@ export async function selection(q: Query) {
 	);
 	if (!schema?.ready) return { ready: false, models: initial };
 	const [row] = await q(
-		"SELECT recovery,load,sleep FROM health.model_selections WHERE version=$1 ORDER BY created_at DESC,id DESC LIMIT 1",
+		"SELECT recovery,load,sleep FROM health.model_selections WHERE version IN ($1,'2.0.0') ORDER BY (version=$1) DESC,created_at DESC,id DESC LIMIT 1",
 		[version],
 	);
 	return { ready: true, models: row ? selectionSchema.parse(row) : initial };
@@ -161,6 +167,7 @@ async function garminSignals(
 	from: string,
 	to: string,
 	asOf: string,
+	timezone: string,
 ): Promise<Map<string, Partial<Day>>> {
 	const [rawRows, fitRows, [diarySchema]] = await Promise.all([
 		q<{ kind: string; day: string; payload: unknown }>(
@@ -226,7 +233,10 @@ async function garminSignals(
 		if (samples.length < 2) continue;
 		fitIds.add(fit.id);
 		const entry = ensure(day);
-		entry.sessions = [...(entry.sessions ?? []), { durationSeconds, samples }];
+		entry.sessions = [
+			...(entry.sessions ?? []),
+			{ durationSeconds, samples, activityId: fit.id },
+		];
 	}
 
 	for (const row of rawRows) {
@@ -236,6 +246,29 @@ async function garminSignals(
 			if (avg !== undefined) ensure(row.day).rmssdMs = avg;
 		} else if (row.kind === "sleep") {
 			const obj = asObj(row.payload);
+			const start = numInRange(
+				obj?.sleepStartTimestampGMT,
+				1,
+				Date.parse(asOf),
+			);
+			const wake = numInRange(obj?.sleepEndTimestampGMT, 1, Date.parse(asOf));
+			if (
+				start &&
+				wake &&
+				wake > start &&
+				wake - start <= 86400000 &&
+				localDay(new Date(wake), timezone) === row.day
+			) {
+				const night = ensure(row.day);
+				night.start = new Date(start).toISOString();
+				night.wake = new Date(wake).toISOString();
+				const minutes = (wake - start) / 60000;
+				if (
+					typeof obj?.sleepTimeSeconds === "number" &&
+					obj.sleepTimeSeconds / 60 <= minutes
+				)
+					night.inBed = minutes;
+			}
 			const resp = numInRange(obj?.averageRespirationValue, 1e-6, 150);
 			if (resp !== undefined) ensure(row.day).respiration = resp;
 		} else if (row.kind === "summary") {
@@ -264,14 +297,16 @@ async function garminSignals(
 				if (dur === undefined || avgHr === undefined) continue;
 				const durationSeconds = Math.min(86400, Math.max(1, Math.round(dur)));
 				const bpm = Math.round(avgHr * 10) / 10;
-				const samples: Session["samples"] = [];
-				for (let sec = 0; sec < durationSeconds; sec += 15)
-					samples.push({ second: sec, bpm });
-				samples.push({ second: durationSeconds, bpm });
+				fitIds.add(String(activityId));
 				const entry = ensure(row.day);
 				entry.sessions = [
 					...(entry.sessions ?? []),
-					{ durationSeconds, samples },
+					{
+						durationSeconds,
+						samples: [],
+						activityId: String(activityId),
+						averageBpm: bpm,
+					},
 				];
 			}
 		}
@@ -301,10 +336,23 @@ export async function compute(
 	dryRun: boolean,
 	retroactive = false,
 ) {
-	if (!dryRun && retroactive) throw Error("invalid_mode");
-	const config = { timezone, settings, rules };
+	if (retroactive && settings === defaults) {
+		const [{ goals }, days, maxHr] = await Promise.all([
+			profile(q),
+			garminDaily(q, from, to, asOf),
+			maxGarminHr(q, asOf),
+		]);
+		settings = modelSettings(goals, days, maxHr);
+	}
+	const config = {
+		timezone,
+		settings,
+		rules,
+		retroactive,
+		minimumDays: retroactive ? 3 : rules.minDays,
+	};
 	const hash = sha(canonical(config));
-	const [days, checkins, extrasByDay] = await Promise.all([
+	const [days, checkins, extrasByDay, edits, signals] = await Promise.all([
 		q<Window>(retroactive ? retroactiveWindows : windows, [
 			from,
 			to,
@@ -313,9 +361,30 @@ export async function compute(
 		]),
 		journal(q, from, to, asOf, timezone),
 		retroactive
-			? garminSignals(q, shift(from, -rules.baselineDays), to, asOf)
+			? garminSignals(q, shift(from, -rules.baselineDays), to, asOf, timezone)
 			: Promise.resolve(new Map<string, Partial<Day>>()),
+		retroactive
+			? sleepEdits(q, shift(from, -rules.baselineDays - 1), to, asOf)
+			: Promise.resolve(new Map<string, SleepEdit>()),
+		retroactive ? journalSignals(q, from, to, asOf) : Promise.resolve([]),
 	]);
+	const mornings = new Map(
+		signals
+			.filter(
+				(x) =>
+					x.period === "morning" &&
+					x.energy !== undefined &&
+					x.fatigue !== undefined,
+			)
+			.map((x) => [x.day, { ...x, updated: x.at }]),
+	);
+	for (const [d] of edits) {
+		for (const day of [d, shift(d, 1)])
+			extrasByDay.set(day, {
+				...extrasByDay.get(day),
+				...sleepSignals(day, edits),
+			});
+	}
 	const today = localDay(new Date(asOf), timezone);
 	const results = [];
 	let inserted = 0;
@@ -329,8 +398,23 @@ export async function compute(
 			) {
 				const extra = extrasByDay.get(d);
 				if (!extra) continue;
+				const manual = [edits.get(d), edits.get(shift(d, -1))].flatMap((e) =>
+					e ? [`sleep:${e.day}:${e.revision}`] : [],
+				);
+				const provenance = [
+					...(extra.sessions ||
+					extra.rmssdMs != null ||
+					extra.rhr != null ||
+					!manual.length
+						? ["garmin"]
+						: []),
+					...manual,
+				].join(",");
 				const existing = snapshots.find((s) => s.input.day === d);
 				if (existing) {
+					existing.source = [existing.source, provenance].join(",");
+					if (extra.wake && extra.wake > existing.availableAt)
+						existing.availableAt = extra.wake;
 					existing.input = {
 						...existing.input,
 						...extra,
@@ -339,13 +423,20 @@ export async function compute(
 				} else {
 					snapshots.push({
 						input: { day: d, ...extra },
-						availableAt: dayTimestamp(d, today, asOf, timezone),
-						source: "garmin",
+						availableAt: extra.wake ?? dayTimestamp(d, today, asOf, timezone),
+						source: provenance,
 					});
 				}
 			}
 		}
-		const checkin = checkins?.find((item) => item.day === row.day);
+		const prior = extrasByDay.get(shift(row.day, -1));
+		const currentDay = snapshots.find((s) => s.input.day === row.day);
+		if (currentDay?.input.nap !== undefined && prior)
+			currentDay.input.priorStrain =
+				load({ day: shift(row.day, -1), ...prior }, settings).edwards.strain ??
+				undefined;
+		const checkin =
+			mornings.get(row.day) ?? checkins?.find((item) => item.day === row.day);
 		if (checkin) {
 			const current = snapshots.find((s) => s.input.day === row.day);
 			const at = new Date(checkin.updated).toISOString();
@@ -379,7 +470,7 @@ export async function compute(
 				[
 					owner,
 					row.day,
-					row.cutoff,
+					retroactive ? asOf : row.cutoff,
 					version,
 					hash,
 					sha(canonical(inputs)),
@@ -392,7 +483,7 @@ export async function compute(
 		}
 		results.push(metrics);
 	}
-	return { results, inserted, configHash: hash, checkins };
+	return { results, inserted, configHash: hash, checkins, edits, mornings };
 }
 export async function history(
 	q: Query,
@@ -402,7 +493,7 @@ export async function history(
 	requested?: string,
 ) {
 	return q(
-		`SELECT id,local_day::text AS day,version,as_of AS "asOf",created_at AS "createdAt",config_hash AS "configHash",
+		`SELECT id,local_day::text AS day,version,as_of AS "asOf",created_at AS "createdAt",config_hash AS "configHash", coalesce((config->>'retroactive')::boolean,false) AS retroactive,
  CASE WHEN $3::text IS NULL THEN results ELSE results->$3::text END AS results
  FROM health.algorithm_runs WHERE local_day BETWEEN $1 AND $2 AND ($4::text IS NULL OR version=$4)
  ORDER BY local_day DESC, created_at DESC LIMIT 500`,

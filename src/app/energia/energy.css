@@ -1,0 +1,388 @@
+.eb {
+	--line: #293c3f;
+	--muted: #adc2c3;
+	--green: #76e8c2;
+	--violet: #b8a3ff;
+	background:
+		radial-gradient(ellipse 70% 32% at 30% 2%, #16363566, transparent), #091214;
+	color: #f4f9f8;
+	font-variant-numeric: tabular-nums;
+}
+.eb-wrap {
+	width: min(1120px, 100%);
+	margin: 0 auto;
+	padding: 0 clamp(16px, 4vw, 44px) 64px;
+}
+.eb header,
+.eb-row,
+.eb-axis,
+.eb-title,
+.eb-readout div,
+.eb-days a,
+.eb form div {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+.eb header {
+	padding: 22px 0;
+	border-bottom: 1px solid var(--line);
+}
+.eb a,
+.eb-source button,
+.eb summary,
+.eb [role="alert"] button {
+	color: var(--green);
+	font-size: 14px;
+	font-weight: 560;
+	cursor: pointer;
+}
+.eb-heading {
+	margin: 26px 0 20px;
+}
+.eb h1 {
+	font-size: clamp(29px, 4vw, 40px);
+	letter-spacing: -0.05em;
+}
+.eb h2 {
+	font-size: 19px;
+	font-weight: 620;
+	letter-spacing: -0.035em;
+}
+.eb nav,
+.eb-toggle,
+.eb-row label,
+.eb-legend,
+.eb-legend span,
+.eb-checks {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.eb nav a {
+	font-size: 25px;
+	text-align: center;
+	width: 36px;
+}
+.eb input {
+	width: auto;
+	min-width: 0;
+	padding: 9px 12px;
+	min-height: 42px;
+	font-size: 16px;
+	accent-color: var(--green);
+}
+.eb input[type="checkbox"] {
+	min-height: 0;
+	width: 16px;
+	height: 16px;
+}
+.eb nav input {
+	max-width: 160px;
+}
+.eb .eb-range {
+	width: 100%;
+	border: 0;
+	background: transparent;
+	min-height: 30px;
+	padding: 0;
+	cursor: pointer;
+}
+.eb-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+	gap: 18px;
+	align-items: start;
+}
+.eb section,
+.eb aside {
+	padding: clamp(16px, 2.2vw, 26px);
+	background: #101f22;
+	border: 1px solid var(--line);
+	border-radius: 22px;
+	min-width: 0;
+}
+.eb section.eb-main {
+	background:
+		radial-gradient(ellipse 65% 36% at 10% 20%, #19423f60, transparent), #101f22;
+}
+.eb aside section {
+	background: none;
+	padding: 0;
+	border: none;
+}
+.eb aside .eb-peaks {
+	border-bottom: 1px solid var(--line);
+	padding-bottom: 20px;
+	margin-bottom: 20px;
+}
+.eb-peaks .eb-row {
+	margin-top: 16px;
+	font-size: 15px;
+	color: var(--muted);
+}
+.eb-peaks strong {
+	font-size: 21px;
+	color: #f4f9f8;
+	font-weight: 550;
+}
+.eb small,
+.eb p,
+.eb label,
+.eb-axis,
+.eb-scale,
+.eb-legend {
+	color: var(--muted);
+	font-size: 13px;
+	line-height: 1.55;
+	letter-spacing: 0;
+}
+.eb label {
+	margin: 0;
+	cursor: pointer;
+}
+.eb .eb-warn {
+	color: #ffcb97;
+}
+.eb p:empty {
+	display: none;
+}
+.eb-toggle {
+	background: #091516;
+	border-radius: 12px;
+	padding: 4px;
+	gap: 0;
+}
+.eb .eb-toggle button {
+	padding: 9px 12px;
+	white-space: nowrap;
+	border-radius: 9px;
+	color: var(--muted);
+	font-size: 14px;
+	font-weight: 550;
+}
+.eb .eb-toggle button[aria-pressed="true"] {
+	background: #24383b;
+	color: white;
+}
+.eb [data-source="garmin"] {
+	color: var(--violet);
+}
+.eb [data-source="health"] {
+	color: var(--green);
+}
+.eb-title {
+	margin: 25px 0 14px;
+	align-items: flex-end;
+}
+.eb-score {
+	font-size: clamp(55px, 7vw, 78px);
+	letter-spacing: -0.075em;
+	line-height: 1.06;
+	font-weight: 560;
+}
+.eb-score small {
+	font-size: 18px;
+}
+.eb-totals {
+	display: grid;
+	grid-template-columns: auto auto;
+	gap: 8px;
+	align-items: baseline;
+}
+.eb-totals strong {
+	text-align: right;
+	font-weight: 550;
+	font-size: 18px;
+}
+.eb-totals strong:first-of-type {
+	color: var(--green);
+}
+.eb-totals strong:last-child {
+	color: #ffb27d;
+}
+.eb-plot {
+	position: relative;
+	margin: 15px 5px 0 31px;
+}
+.eb-plot svg {
+	width: 100%;
+	height: clamp(166px, 22vw, 220px);
+	overflow: visible;
+	cursor: crosshair;
+}
+.eb-scale {
+	position: absolute;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	top: 0;
+	height: calc(88% - 11px);
+	right: calc(100% + 8px);
+	align-items: end;
+}
+.eb-scale,
+.eb-axis,
+.eb-legend,
+.eb-strip span {
+	font-size: 12px;
+}
+.eb-legend,
+.eb-checks {
+	gap: 7px 15px;
+	flex-wrap: wrap;
+	margin: 12px 0 3px;
+}
+.eb-readout,
+.eb-checks span {
+	background: #1a3032;
+	border-radius: 12px;
+	padding: 12px 16px;
+	font-size: 14px;
+}
+.eb .eb-readout p {
+	margin: 3px 0 0;
+}
+.eb-readout span {
+	color: var(--green);
+}
+.eb-source {
+	margin: 18px 0 10px;
+}
+.eb-empty {
+	padding: 40px 0;
+}
+.eb .eb-empty a,
+.eb .eb-journal a {
+	display: inline-block;
+	margin-top: 15px;
+}
+.eb form {
+	margin-top: 16px;
+}
+.eb .eb-wrap form strong {
+	float: right;
+	color: var(--green);
+}
+.eb .eb-wrap form button {
+	background: var(--green);
+	color: #07211d;
+	border-radius: 12px;
+	font-weight: 620;
+	flex: 1;
+	min-height: 44px;
+}
+.eb .eb-wrap button:disabled {
+	opacity: 0.55;
+}
+.eb .eb-history {
+	margin-top: 18px;
+}
+.eb-strip {
+	display: flex;
+	gap: 1px;
+	margin: 20px 0 10px;
+}
+.eb .eb-strip a {
+	flex: 1;
+	min-width: 0;
+	text-align: center;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 5px;
+	color: var(--muted);
+}
+.eb-strip svg {
+	width: 100%;
+	max-width: 34px;
+	height: 96px;
+}
+
+.eb-days {
+	max-height: 300px;
+	overflow: auto;
+}
+.eb .eb-days a {
+	border-bottom: 1px solid var(--line);
+	padding: 14px 0;
+	color: var(--muted);
+}
+.eb details {
+	margin-top: 18px;
+}
+.eb .eb-method {
+	margin: 26px 0 10px;
+}
+@media (max-width: 850px) {
+	.eb-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.eb aside {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 24px;
+	}
+	.eb aside .eb-peaks {
+		border: none;
+		margin: 0;
+		padding: 0;
+	}
+}
+@media (max-width: 590px) {
+	.eb aside {
+		display: flex;
+		flex-direction: column-reverse;
+	}
+	.eb aside .eb-peaks {
+		border-top: 1px solid var(--line);
+		padding-top: 20px;
+	}
+	.eb .eb-toggle button {
+		font-size: 13px;
+		padding: 9px 8px;
+	}
+	.eb-row label {
+		font-size: 12px;
+	}
+	.eb-title > div:first-child {
+		width: 100%;
+	}
+	.eb-title {
+		margin-top: 15px;
+	}
+	.eb-totals {
+		display: flex;
+		gap: 6px 10px;
+	}
+	.eb-totals strong {
+		font-size: 16px;
+	}
+	.eb-heading {
+		margin: 18px 0;
+	}
+	.eb-heading nav {
+		gap: 0;
+	}
+	.eb nav a {
+		width: 28px;
+	}
+	.eb nav input {
+		max-width: 145px;
+	}
+	.eb-strip span {
+		font-size: 10px;
+	}
+}
+
+.eb a:hover,
+.eb .eb-source button:hover,
+.eb summary:hover {
+	text-decoration: underline;
+}
+
+.eb .eb-strip a:hover {
+	background: #193838;
+}

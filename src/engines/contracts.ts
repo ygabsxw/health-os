@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const version = "2.0.0";
+export const version = "3.0.0";
 export const choices = {
 	recovery: ["A", "B", "C"],
 	load: ["edwards", "exponential", "banister"],
@@ -87,6 +87,8 @@ const rating = z.number().min(0).max(10);
 const session = z
 	.strictObject({
 		durationSeconds: z.number().positive().max(86400),
+		activityId: z.string().max(32).optional(),
+		averageBpm: bpm.optional(),
 		rpe: rating.optional(),
 		samples: z
 			.array(
@@ -98,12 +100,14 @@ const session = z
 			)
 			.max(86401),
 	})
-	.refine((s) =>
-		s.samples.every(
-			({ second }, i) =>
-				second <= s.durationSeconds &&
-				second > (s.samples[i - 1]?.second ?? -1),
-		),
+	.refine(
+		(s) =>
+			(s.averageBpm === undefined || s.samples.length === 0) &&
+			s.samples.every(
+				({ second }, i) =>
+					second <= s.durationSeconds &&
+					second > (s.samples[i - 1]?.second ?? -1),
+			),
 	);
 export type Session = z.infer<typeof session>;
 export const daySchema = z
@@ -180,3 +184,15 @@ export function localDay(instant: Date, timezone: string) {
 }
 export const clip = (x: number, min: number, max: number) =>
 	Math.min(max, Math.max(min, x));
+
+// Find the last instant of a civil day in the profile timezone, including DST.
+export function dayEnd(date: string, timezone: string) {
+	let a = Date.parse(date) - 86400000,
+		b = a + 3 * 86400000;
+	while (b - a > 1) {
+		const mid = Math.floor((a + b) / 2);
+		if (localDay(new Date(mid), timezone) <= date) a = mid;
+		else b = mid;
+	}
+	return a;
+}

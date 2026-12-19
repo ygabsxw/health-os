@@ -2,12 +2,7 @@
 
 import { useState } from "react";
 import { localDay } from "@/engines/contracts";
-import {
-	anterior,
-	muscles,
-	posterior,
-	trainingSummary,
-} from "@/engines/training";
+import { trainingSummary } from "@/engines/training";
 import {
 	type Command,
 	importKey,
@@ -15,7 +10,9 @@ import {
 	type TrainingExtras,
 } from "@/validation/training";
 import type { Workout } from "@/validation/workouts";
-import { appleWorkouts } from "./apple";
+import { Calendar } from "./Calendar";
+import { readActivities } from "./imports";
+import { MuscleReadiness } from "./MuscleReadiness";
 
 export function TrainingHistory({
 	records,
@@ -34,7 +31,7 @@ export function TrainingHistory({
 }) {
 	const {
 		records: best,
-		regions,
+
 		loads,
 	} = trainingSummary(records, Date.now());
 	const [importStatus, setImportStatus] = useState("");
@@ -43,6 +40,27 @@ export function TrainingHistory({
 	const [templateSession, setTemplateSession] = useState("");
 	const [choices, setChoices] = useState<Record<string, string>>({});
 	const [showLinked, setShowLinked] = useState(false);
+	const [page, setPage] = useState(0);
+	const [date, setDate] = useState("");
+	const candidates = extras.imports
+		.filter(
+			(item) =>
+				(showLinked || !extras.links[importKey(item)]) &&
+				(!date || date === item.day),
+		)
+		.sort(
+			(a, b) =>
+				b.day.localeCompare(a.day) ||
+				(b.start ?? "").localeCompare(a.start ?? ""),
+		);
+	const offset = Math.min(
+		page * 10,
+		Math.max(0, Math.floor((candidates.length - 1) / 10) * 10),
+	);
+	const manual = records.map((s) => ({
+		s,
+		day: localDay(new Date(s.startedAt), timezone),
+	}));
 	const found = records.find((r) => r.id === templateSession);
 	return (
 		<>
@@ -105,6 +123,83 @@ export function TrainingHistory({
 						>
 							Usar {t.name}
 						</button>
+						<button
+							type="button"
+							disabled={busy}
+							onClick={() =>
+								change([
+									{
+										category: "template",
+										key: crypto.randomUUID(),
+										value: {
+											name: `${t.name} · cópia`.slice(0, 80),
+											workout: t.workout,
+										},
+									},
+								])
+							}
+						>
+							Duplicar
+						</button>
+						<details>
+							<summary>Editar modelo</summary>
+							<form
+								className="controls"
+								onSubmit={(e) => {
+									e.preventDefault();
+									const fields = new FormData(e.currentTarget);
+									void change([
+										{
+											category: "template",
+											key: t.key,
+											value: {
+												name: String(fields.get("title")),
+												order: Number(fields.get("order")),
+												workout:
+													records.find((r) => r.id === fields.get("base")) ??
+													t.workout,
+											},
+										},
+									]);
+								}}
+							>
+								<label>
+									Nome
+									<input
+										name="title"
+										required
+										maxLength={80}
+										defaultValue={t.name}
+									/>
+								</label>
+								<label>
+									Ordem
+									<input
+										name="order"
+										type="number"
+										required
+										min={0}
+										max={999}
+										defaultValue={t.order ?? 999}
+									/>
+								</label>
+								<label>
+									Atualizar séries a partir de
+									<select name="base">
+										<option value="">Manter atuais</option>
+										{records.map((r) => (
+											<option key={r.id} value={r.id}>
+												{r.kind === "strength" ? "Musculação" : "Jiu-Jitsu"} ·{" "}
+												{new Date(r.startedAt).toLocaleString("pt-BR")}
+											</option>
+										))}
+									</select>
+								</label>
+								<button type="submit" disabled={busy}>
+									Atualizar modelo
+								</button>
+							</form>
+						</details>
 					</div>
 				))}
 			</details>
@@ -159,46 +254,34 @@ export function TrainingHistory({
 					de até 500 sessões persistidas mais os registros da aba.
 				</p>
 			</details>
-			<details>
-				<summary>Mapa muscular</summary>
-				<div className="muscle-map">
-					{[anterior, posterior].map((side, i) => (
-						<section key={side[0]}>
-							<h3>{i === 0 ? "Anterior" : "Posterior"}</h3>
-							<dl>
-								{side.map((k) => {
-									const m = regions.get(k);
-									return (
-										<div key={k}>
-											<dt>{muscles[k]}</dt>
-											<dd>
-												{m?.sets
-													? `${m.sets} séries equivalentes · residual estimado ${m.residual.toFixed(1)} (linear ${m.linear.toFixed(1)})`
-													: "Sem séries mapeadas"}
-												{m?.unweighted ? " · inclui séries sem RIR" : ""}
-												{m?.jiu
-													? ` · Jiu-Jitsu: ${m.jiu} sessão(ões) com fadiga relatada`
-													: ""}
-											</dd>
-										</div>
-									);
-								})}
-							</dl>
-						</section>
-					))}
-				</div>
-				<p>
-					Últimos 7 dias. Músculo primário vale 1 série e secundário vale 0,5. O
-					residual usa meia-vida de 24 horas ou redução linear em 48 horas.
-				</p>
-			</details>
-			<details>
+			<MuscleReadiness
+				records={records}
+				extras={extras}
+				busy={busy}
+				change={change}
+				timezone={timezone}
+			/>
+			<Calendar
+				records={records}
+				extras={extras}
+				change={change}
+				busy={busy}
+				reuse={reuse}
+				timezone={timezone}
+			/>
+			<details id="vinculos">
 				<summary>Reconciliar com Garmin e Apple Saúde</summary>
+				<p>
+					O arquivo fica no dispositivo. Só os resumos dos treinos são
+					importados, sem coordenadas. Guarde os originais. Use ZIP com
+					export.xml, GPX com uma trilha e horários ou FIT com sessões. Até 500
+					atividades por seleção.
+				</p>
 				<label>
-					Arquivo export.xml do Apple Saúde (até 512 MiB)
+					Apple Saúde XML/ZIP (até 512 MiB) ou FIT/GPX (até 8 MiB)
 					<input
 						type="file"
-						accept=".xml,text/xml,application/xml"
+						accept=".xml,.zip,.fit,.gpx"
 						disabled={busy || loading}
 						onChange={async (e) => {
 							const file = e.target.files?.[0];
@@ -206,30 +289,41 @@ export function TrainingHistory({
 							if (!file) return;
 							setLoading(true);
 							try {
-								const all = await appleWorkouts(file);
+								setImportStatus("Lendo atividades neste dispositivo…");
+								const all = await readActivities(file, timezone);
 								const known = new Set(extras.imports.map(importKey));
-								const fresh = all
-									.filter((i) => !known.has(importKey(i)))
-									.slice(0, 50);
-								if (
-									fresh.length &&
-									!(await change(
-										fresh.map((value) => ({ category: "import", value })),
-									))
-								) {
-									setImportStatus(
-										"Importação interrompida. Recarregue os dados e tente novamente.",
-									);
-									return;
+								const fresh = all.filter((i) => !known.has(importKey(i)));
+								let count = 0;
+								for (; count < Math.min(500, fresh.length); ) {
+									const batch = fresh.slice(count, count + 50);
+									setImportStatus(`Importando ${count} de ${fresh.length}…`);
+									if (
+										!(await change(
+											batch.map((value) => ({ category: "import", value })),
+										))
+									) {
+										setImportStatus(
+											`Importação interrompida após ${count} atividades. Aguarde um minuto e selecione o arquivo novamente.`,
+										);
+										return;
+									}
+									count += batch.length;
 								}
+								setPage(0);
+								setDate("");
 								setImportStatus(
-									fresh.length
-										? `${fresh.length} atividades importadas. Arquivos com mais atividades podem ser selecionados novamente.`
+									count
+										? (count === 1
+												? "1 atividade importada."
+												: `${count} atividades importadas.`) +
+												(fresh.length > count
+													? ` Restam ${fresh.length - count}. Selecione o arquivo novamente para continuar.`
+													: "")
 										: "Nenhuma atividade nova encontrada.",
 								);
 							} catch {
 								setImportStatus(
-									"Não foi possível ler as atividades deste XML. Confira o formato e o limite do arquivo.",
+									"Não foi possível ler as atividades deste arquivo. Confira o formato e o limite do arquivo.",
 								);
 							} finally {
 								setLoading(false);
@@ -246,7 +340,10 @@ export function TrainingHistory({
 				<button
 					className="text-link"
 					type="button"
-					onClick={() => setShowLinked((v) => !v)}
+					onClick={() => {
+						setPage(0);
+						setShowLinked((v) => !v);
+					}}
 				>
 					{showLinked
 						? "Ocultar vínculos concluídos"
@@ -258,77 +355,106 @@ export function TrainingHistory({
 						sincronizar o endpoint de atividades.
 					</p>
 				)}
-				{extras.imports
-					.filter((item) => showLinked || !extras.links[importKey(item)])
-					.slice(0, 60)
-					.map((item) => {
-						const key = importKey(item),
-							linked = extras.links[key];
-						const sorted = records
-							.filter((s) => !item.kind || item.kind === s.kind)
-							.map((s) => ({
-								s,
-								match: matches(
-									item,
-									s,
-									localDay(new Date(s.startedAt), timezone),
-								),
-							}))
-							.sort((a, b) => Number(b.match) - Number(a.match));
-						return (
-							<article className="training-import" key={key}>
-								<h3>
-									{item.label} · {item.day} · {(item.seconds / 60).toFixed(1)}{" "}
-									min
-								</h3>
-								{linked ? (
+				<div className="controls">
+					<label>
+						Data da atividade
+						<input
+							type="date"
+							value={date}
+							onChange={(e) => {
+								setDate(e.target.value);
+								setPage(0);
+							}}
+						/>
+					</label>
+					<button
+						type="button"
+						disabled={!offset}
+						onClick={() => setPage(offset / 10 - 1)}
+					>
+						Anteriores
+					</button>
+					<span>
+						{candidates.length
+							? `${offset + 1}–${Math.min(candidates.length, offset + 10)} de ${candidates.length}`
+							: "Nenhuma atividade neste filtro"}
+					</span>
+					<button
+						type="button"
+						disabled={offset + 10 >= candidates.length}
+						onClick={() => setPage(offset / 10 + 1)}
+					>
+						Próximas
+					</button>
+				</div>
+				{candidates.slice(offset, offset + 10).map((item) => {
+					const key = importKey(item),
+						linked = extras.links[key];
+					const sorted = manual
+						.filter(({ s }) => !item.kind || item.kind === s.kind)
+						.map(({ s, day }) => ({ s, match: matches(item, s, day) }))
+						.sort((a, b) => Number(b.match) - Number(a.match));
+					return (
+						<article className="training-import" key={key}>
+							<h3>
+								{extras.labels?.[key] ?? item.label} · {item.source} ·{" "}
+								{item.day}{" "}
+								{item.start &&
+									new Date(item.start).toLocaleTimeString("pt-BR", {
+										timeZone: timezone,
+									})}{" "}
+								· {(item.seconds / 60).toFixed(1)} min
+							</h3>
+							{linked ? (
+								<button
+									type="button"
+									disabled={busy}
+									onClick={() =>
+										void change([{ category: "link", key, value: null }])
+									}
+								>
+									Desfazer vínculo
+								</button>
+							) : (
+								<div className="controls">
+									<label>
+										Sessão registrada
+										<select
+											aria-label={`Sessão para ${item.label} ${item.day}`}
+											value={choices[key] ?? ""}
+											onChange={(e) =>
+												setChoices({ ...choices, [key]: e.target.value })
+											}
+										>
+											<option value="">Selecione</option>
+											{sorted.map(({ s, match }) => (
+												<option key={s.id} value={s.id}>
+													{match ? "Sugestão · " : ""}
+													{new Date(s.startedAt).toLocaleString("pt-BR", {
+														timeZone: timezone,
+													})}{" "}
+													· {s.kind === "strength" ? "Musculação" : "Jiu-Jitsu"}
+												</option>
+											))}
+										</select>
+									</label>
 									<button
 										type="button"
-										disabled={busy}
-										onClick={() =>
-											void change([{ category: "link", key, value: null }])
-										}
+										className="primary"
+										disabled={busy || !choices[key]}
+										onClick={() => {
+											const value = choices[key];
+											if (value)
+												void change([{ category: "link", key, value }]);
+										}}
 									>
-										Desfazer vínculo
+										Confirmar vínculo
 									</button>
-								) : (
-									<div className="controls">
-										<label>
-											Sessão registrada
-											<select
-												aria-label={`Sessão para ${item.label} ${item.day}`}
-												value={choices[key] ?? ""}
-												onChange={(e) =>
-													setChoices({ ...choices, [key]: e.target.value })
-												}
-											>
-												<option value="">Selecione</option>
-												{sorted.slice(0, 100).map(({ s, match }) => (
-													<option key={s.id} value={s.id}>
-														{match ? "Sugestão · " : ""}
-														{new Date(s.startedAt).toLocaleString("pt-BR")} ·{" "}
-														{s.kind === "strength" ? "Musculação" : "Jiu-Jitsu"}
-													</option>
-												))}
-											</select>
-										</label>
-										<button
-											type="button"
-											className="primary"
-											disabled={busy || !choices[key]}
-											onClick={() => {
-												const value = choices[key];
-												if (value)
-													void change([{ category: "link", key, value }]);
-											}}
-										>
-											Confirmar vínculo
-										</button>
-									</div>
-								)}
-							</article>
-						);
-					})}
+								</div>
+							)}
+						</article>
+					);
+				})}
 			</details>
 		</>
 	);

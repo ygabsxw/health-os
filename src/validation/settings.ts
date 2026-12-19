@@ -1,6 +1,25 @@
 import { z } from "zod";
 
 export const userSettingsGoals = z.strictObject({
+	wakeTime: z
+		.string()
+		.regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+		.optional(),
+	references: z
+		.strictObject({
+			edwards: z.number().min(1).max(10000),
+			exponential: z.number().min(1).max(10000),
+			banister: z.number().min(1).max(10000),
+		})
+		.optional(),
+	strainTarget: z.number().min(0).max(21).optional(),
+	zones: z
+		.tuple([z.number(), z.number(), z.number(), z.number(), z.number()])
+		.refine((a) => a.every((n, i) => n <= 100 && n > (a[i - 1] ?? 0)))
+		.optional(),
+	protein: z.number().min(1).max(1000).optional(),
+	carbs: z.number().min(1).max(2000).optional(),
+	fat: z.number().min(1).max(1000).optional(),
 	sleepMinutes: z.number().int().min(300).max(720).default(465),
 	waterMl: z.number().int().min(500).max(10000).default(2500),
 	creatineG: z.number().finite().min(0).max(20).default(5),
@@ -42,11 +61,32 @@ export const measurementInput = z
 		measuredAt: z.iso.date(),
 		weightKg: z.number().finite().min(20).max(300).nullable(),
 		bodyFatPct: z.number().finite().min(2).max(70).nullable(),
+		extra: z
+			.array(
+				z.strictObject({
+					name: z
+						.string()
+						.trim()
+						.min(1)
+						.max(36)
+						.regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u),
+					cm: z.number().positive().max(300),
+				}),
+			)
+			.max(16)
+			.refine(
+				(xs) => new Set(xs.map((x) => x.name.toLowerCase())).size === xs.length,
+			)
+			.optional(),
 		waistCm: z.number().finite().min(40).max(220).nullable(),
 		note: z.string().trim().max(200).default(""),
 	})
 	.refine(
-		(m) => m.weightKg !== null || m.bodyFatPct !== null || m.waistCm !== null,
+		(m) =>
+			m.weightKg !== null ||
+			m.bodyFatPct !== null ||
+			m.waistCm !== null ||
+			!!m.extra?.length,
 		{ message: "at_least_one_measurement" },
 	);
 
@@ -65,6 +105,7 @@ export type BodyMeasurement = {
 	measuredAt: string;
 	weightKg: number | null;
 	bodyFatPct: number | null;
+	extra?: { name: string; cm: number }[];
 	waistCm: number | null;
 	note: string;
 	createdAt: string;

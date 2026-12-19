@@ -5,12 +5,13 @@ import { expect, test, vi } from "vitest";
 import { backup, decrypt, restore } from "../scripts/backup.ts";
 import { resetAiGatewayState } from "../src/ai/gateway.ts";
 import type { Database, Query } from "../src/db/connection.ts";
+import { localDay, shift } from "../src/engines/contracts.ts";
 import { aiBriefing, aiCoach, aiConsent } from "../src/server/ai.ts";
 import { aiResponseSchema } from "../src/validation/ai.ts";
 
 const origin = "http://localhost:3000";
-const day = "2026-12-18";
-const now = new Date("2026-12-18T15:00:00Z");
+const timezone = "America/Sao_Paulo";
+const day = localDay(new Date(), timezone);
 
 const allMigrationNames = (await readdir("migrations"))
 	.filter((name) => name.endsWith(".sql"))
@@ -46,7 +47,7 @@ async function seedHealthData(db: Database, owner: string) {
  VALUES($1,$2,'garmin','seed-ai-1',$3,'done',3,0)`,
 			[owner, jobId, "a".repeat(64)],
 		);
-		for (const d of ["2026-12-16", "2026-12-17", "2026-12-18"]) {
+		for (const d of [shift(day, -2), shift(day, -1), day]) {
 			const sleepRawId = randomUUID();
 			await q(
 				`INSERT INTO health.raw_records(owner_id,id,job_id,source,kind,external_id,revision,digest,payload)
@@ -132,12 +133,14 @@ test("ai coach enforces auth, isolation, zero-egress default, category gating, q
 	try {
 		await pg.exec(fullSchema);
 		vi.stubEnv("APP_ORIGIN", origin);
-		vi.stubEnv("APP_TIMEZONE", "America/Sao_Paulo");
+		vi.stubEnv("APP_TIMEZONE", timezone);
+		vi.stubEnv("AI_DAILY_LIMIT", "10");
 		vi.stubEnv("ENABLE_NEON_DB", "true");
 		vi.stubEnv("ALLOW_REMOTE_HEALTH", "true");
 		vi.stubEnv("AI_GEMINI_API_KEY", "test-secret-gemini-key");
 
 		await seedHealthData(db, owner);
+		const now = new Date();
 
 		// 1. Unauthorized denied
 		expect(
@@ -176,11 +179,12 @@ test("ai coach enforces auth, isolation, zero-egress default, category gating, q
 		expect(briefingOffRes.status).toBe(200);
 		const briefingOff = aiResponseSchema.parse(await briefingOffRes.json());
 		expect(briefingOff.mode).toBe("deterministic");
-		expect(briefingOff.fallbackReason).toBe("provider_unconfigured");
+		expect(briefingOff.fallbackReason).toBe("consent_required");
 		expect(briefingOff.facts.length).toBeGreaterThan(0);
 		expect(blockedFetch).not.toHaveBeenCalled();
 
-		// 3. Re-enable key: AI works directly without requiring prior consent approval, and respects category restrictions if saved
+		// 3. Authorized private endpoint with category restrictions
+		vi.stubEnv("AI_GEMINI_PRIVATE_CONTRACT", "true");
 		vi.stubEnv("AI_GEMINI_API_KEY", "test-secret-gemini-key");
 		const consentRes1 = await aiConsent(
 			makeReq("POST", "/api/ai/consent", {
@@ -231,9 +235,9 @@ test("ai coach enforces auth, isolation, zero-egress default, category gating, q
 			summary: "Sono estável nas últimas noites com média de 440 minutos.",
 			facts: [
 				{
-					statement: "Sono registrado de 440 min em 2026-12-18.",
+					statement: `Sono registrado de 440 min em ${day}.`,
 					source: "Garmin · Sono",
-					date: "2026-12-18",
+					date: day,
 				},
 			],
 			hypotheses: [
@@ -389,7 +393,7 @@ test("ai coach enforces auth, isolation, zero-egress default, category gating, q
 		expect(breakerParsed.fallbackReason).toBe("circuit_breaker_open");
 		expect(failingFetch).toHaveBeenCalledTimes(3);
 
-		// 7. Switching provider directly in coach request works immediately without re-consenting
+		// 7. A request cannot switch to an unauthorized provider
 		resetAiGatewayState();
 		vi.stubEnv("AI_GROQ_API_KEY", "test-groq-key");
 		const groqFetch = vi.fn<typeof fetch>(async () =>
@@ -415,9 +419,8 @@ test("ai coach enforces auth, isolation, zero-egress default, category gating, q
 			groqFetch,
 		);
 		const groqParsed = aiResponseSchema.parse(await viaGroq.json());
-		expect(groqParsed.mode).toBe("ai");
-		expect(groqParsed.provider).toBe("groq");
-		expect(groqFetch).toHaveBeenCalledTimes(1);
+		expect(groqParsed.fallbackReason).toBe("consent_required");
+		expect(groqFetch).not.toHaveBeenCalled();
 
 		// 8. Backup v8 round-trip & v7 -> v8 compatibility
 		const key = randomBytes(32);

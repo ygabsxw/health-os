@@ -11,6 +11,8 @@ import type {
 	UserSettingsState,
 } from "@/validation/settings";
 
+import { BodyChart } from "./BodyChart";
+
 type Tab = "profile" | "body" | "sources" | "privacy";
 
 type SettingsPayload = {
@@ -34,6 +36,19 @@ export function Settings({ today }: { today: string }) {
 	// Profile form state
 	const [displayName, setDisplayName] = useState("");
 	const [units, setUnits] = useState<"metric" | "imperial">("metric");
+	const [wake, setWake] = useState("07:00");
+	const [zones, setZones] = useState("50 60 70 80 90");
+	const [targets, setTargets] = useState({
+		protein: "",
+		fat: "",
+		carbs: "",
+		strainTarget: "",
+	});
+	const [refs, setRefs] = useState({
+		edwards: 100,
+		exponential: 150,
+		banister: 85,
+	});
 	const [sleepMinutes, setSleepMinutes] = useState(465);
 	const [waterMl, setWaterMl] = useState(2500);
 	const [creatineG, setCreatineG] = useState(5);
@@ -42,6 +57,13 @@ export function Settings({ today }: { today: string }) {
 	const [discardMealPhotos, setDiscardMealPhotos] = useState(true);
 	const [shareDiagnostics, setShareDiagnostics] = useState(false);
 
+	const [extra, setExtra] = useState<
+		{ id: string; name: string; cm: string }[]
+	>([]);
+	useEffect(() => {
+		if (new URLSearchParams(window.location.search).get("tab") === "body")
+			setTab("body");
+	}, []);
 	// Body measurement state
 	const [measuredAt, setMeasuredAt] = useState(today);
 	const [weightKg, setWeightKg] = useState("");
@@ -73,6 +95,16 @@ export function Settings({ today }: { today: string }) {
 			setPayload(data);
 			setDisplayName(data.settings.displayName);
 			setUnits(data.settings.units);
+			const g = data.settings.goals;
+			setRefs(g.references ?? { edwards: 100, exponential: 150, banister: 85 });
+			setWake(g.wakeTime ?? "07:00");
+			setZones((g.zones ?? [50, 60, 70, 80, 90]).join(" "));
+			setTargets({
+				protein: String(g.protein ?? ""),
+				carbs: String(g.carbs ?? ""),
+				fat: String(g.fat ?? ""),
+				strainTarget: String(g.strainTarget ?? ""),
+			});
 			setSleepMinutes(data.settings.goals.sleepMinutes);
 			setWaterMl(data.settings.goals.waterMl);
 			setCreatineG(data.settings.goals.creatineG);
@@ -119,6 +151,17 @@ export function Settings({ today }: { today: string }) {
 						displayName,
 						units,
 						goals: {
+							references: refs,
+							wakeTime: wake,
+							zones: zones
+								.trim()
+								.split(/[,\s]+/)
+								.map(Number),
+							...Object.fromEntries(
+								Object.entries(targets)
+									.filter(([, v]) => v !== "")
+									.map(([k, v]) => [k, Number(v)]),
+							),
 							sleepMinutes,
 							waterMl,
 							creatineG,
@@ -154,7 +197,7 @@ export function Settings({ today }: { today: string }) {
 	async function saveMeasurement(event: React.FormEvent) {
 		event.preventDefault();
 		if (!payload?.canSave) return;
-		if (!weightKg && !bodyFatPct && !waistCm) {
+		if (!weightKg && !bodyFatPct && !waistCm && !extra.length) {
 			setNotice("Informe ao menos peso, gordura corporal ou cintura.");
 			return;
 		}
@@ -170,6 +213,7 @@ export function Settings({ today }: { today: string }) {
 					measuredAt,
 					weightKg: weightKg ? Number(weightKg) : null,
 					bodyFatPct: bodyFatPct ? Number(bodyFatPct) : null,
+					extra: extra.map((x) => ({ name: x.name, cm: Number(x.cm) })),
 					waistCm: waistCm ? Number(waistCm) : null,
 					note,
 				}),
@@ -182,6 +226,7 @@ export function Settings({ today }: { today: string }) {
 			setWeightKg("");
 			setBodyFatPct("");
 			setWaistCm("");
+			setExtra([]);
 			setNote("");
 			await load();
 			setNotice("Medição registrada.");
@@ -199,54 +244,58 @@ export function Settings({ today }: { today: string }) {
 		setXmlProgress("Lendo export.xml em streaming no navegador…");
 		try {
 			const fromDay =
-				xmlRange === "all" ? undefined : shift(today, -Number(xmlRange));
+				xmlRange === "all" ? undefined : shift(today, 1 - Number(xmlRange));
+			let accepted = 0,
+				duplicates = 0,
+				batch = 0;
+			const stamp = crypto.randomUUID();
 			const parsed = await parseAppleHealthMetricsXml(xmlFile, {
 				fromDay,
 				onlyWatch,
+				onBatch: async (records) => {
+					batch++;
+					setXmlProgress(
+						`Enviando lote ${batch} · ${accepted} novas amostras · ${duplicates} duplicadas`,
+					);
+					const send = () =>
+						fetch("/api/ingest/apple-health/import", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								schemaVersion: 1,
+								batchId: `xml-${stamp}-${batch}`,
+								records,
+							}),
+						});
+					let res = await send();
+					if (res.status === 429) {
+						setXmlProgress(
+							"Limite por minuto atingido. A importação continuará automaticamente em um minuto.",
+						);
+						await new Promise((resolve) => setTimeout(resolve, 61000));
+						res = await send();
+					}
+					if (res.status === 401) window.location.replace("/");
+					if (!res.ok) throw Error();
+					const result = await res.json();
+					accepted += result.accepted;
+					duplicates += result.duplicates;
+				},
 			});
-			if (!parsed.records.length) {
+			if (!batch) {
 				setXmlProgress(
 					`Nenhuma amostra compatível encontrada (${parsed.skipped} ignoradas).`,
 				);
 				return;
-			}
-			const batchSize = 200;
-			const totalBatches = Math.ceil(parsed.records.length / batchSize);
-			let accepted = 0;
-			let duplicates = 0;
-			const stamp = Date.now().toString(36);
-			for (let i = 0; i < totalBatches; i++) {
-				const slice = parsed.records.slice(i * batchSize, (i + 1) * batchSize);
-				setXmlProgress(
-					`Enviando lote ${i + 1} de ${totalBatches} (${parsed.records.length} amostras)…`,
-				);
-				const res = await fetch("/api/ingest/apple-health/import", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						schemaVersion: 1,
-						batchId: `xml-${stamp}-${i + 1}`,
-						records: slice,
-					}),
-				});
-				if (res.status === 401) {
-					window.location.replace("/");
-					return;
-				}
-				if (!res.ok) throw Error();
-				const result = (await res.json()) as {
-					accepted: number;
-					duplicates: number;
-				};
-				accepted += result.accepted;
-				duplicates += result.duplicates;
 			}
 			setXmlProgress(
 				`Importação concluída: ${accepted} novas amostras, ${duplicates} duplicadas (${parsed.skipped} ignoradas).`,
 			);
 			await load();
 		} catch {
-			setXmlProgress("Falha ao processar ou enviar o XML do Apple Saúde.");
+			setXmlProgress(
+				"Importação interrompida. Verifique o ZIP ou XML e tente de novo. Os lotes já salvos serão deduplicados.",
+			);
 		} finally {
 			setImportingXml(false);
 		}
@@ -274,7 +323,7 @@ export function Settings({ today }: { today: string }) {
 					aria-pressed={tab === "sources"}
 					onClick={() => setTab("sources")}
 				>
-					Fontes e Apple XML
+					Fontes e Apple Saúde
 				</button>
 				<button
 					type="button"
@@ -334,6 +383,50 @@ export function Settings({ today }: { today: string }) {
 								/>
 							</label>
 							<label>
+								Horário de acordar
+								<input
+									type="time"
+									value={wake}
+									onChange={(e) => setWake(e.target.value)}
+									required
+								/>
+							</label>
+							<label>
+								Início das 5 zonas (% da FC máxima, em ordem crescente)
+								<input
+									value={zones}
+									onChange={(e) => setZones(e.target.value)}
+									required
+								/>
+							</label>
+							{(["strainTarget", "protein", "carbs", "fat"] as const).map(
+								(k) => (
+									<label key={k}>
+										{
+											{
+												strainTarget: "Meta de Strain (0–21)",
+												protein: "Proteína (g)",
+												carbs: "Carboidratos (g)",
+												fat: "Gordura (g)",
+											}[k]
+										}{" "}
+										· opcional
+										<input
+											type="number"
+											step="0.1"
+											min={k === "strainTarget" ? 0 : 1}
+											max={
+												k === "strainTarget" ? 21 : k === "carbs" ? 2000 : 1000
+											}
+											value={targets[k]}
+											onChange={(e) =>
+												setTargets({ ...targets, [k]: e.target.value })
+											}
+										/>
+									</label>
+								),
+							)}
+							<label>
 								Meta de água (mL/dia)
 								<input
 									type="number"
@@ -376,6 +469,22 @@ export function Settings({ today }: { today: string }) {
 									placeholder="Ex. 190"
 								/>
 							</label>
+							{(["edwards", "exponential", "banister"] as const).map((k) => (
+								<label key={k}>
+									TRIMP para Strain 14 · {k}
+									<input
+										type="number"
+										min={1}
+										max={10000}
+										step="any"
+										required
+										value={refs[k] || ""}
+										onChange={(e) =>
+											setRefs({ ...refs, [k]: Number(e.target.value) })
+										}
+									/>
+								</label>
+							))}
 						</div>
 						<label className="coach-check">
 							<input
@@ -457,6 +566,68 @@ export function Settings({ today }: { today: string }) {
 									/>
 								</label>
 							</div>
+							{extra.map((x) => (
+								<div key={x.id} className="actions">
+									<label>
+										Medida
+										<input
+											required
+											maxLength={36}
+											list="regions"
+											value={x.name}
+											onChange={(e) =>
+												setExtra(
+													extra.map((a) =>
+														a === x ? { ...a, name: e.target.value } : a,
+													),
+												)
+											}
+										/>
+									</label>
+									<label>
+										Centímetros
+										<input
+											required
+											type="number"
+											min="0.1"
+											max="300"
+											step="0.1"
+											value={x.cm}
+											onChange={(e) =>
+												setExtra(
+													extra.map((a) =>
+														a === x ? { ...a, cm: e.target.value } : a,
+													),
+												)
+											}
+										/>
+									</label>
+									<button
+										type="button"
+										onClick={() => setExtra(extra.filter((a) => a !== x))}
+									>
+										Remover
+									</button>
+								</div>
+							))}
+							<datalist id="regions">
+								<option value="Braço" />
+								<option value="Peito" />
+								<option value="Coxa" />
+								<option value="Quadril" />
+							</datalist>
+							<button
+								type="button"
+								disabled={extra.length >= 16}
+								onClick={() =>
+									setExtra([
+										...extra,
+										{ id: crypto.randomUUID(), name: "", cm: "" },
+									])
+								}
+							>
+								+ Outra medida
+							</button>
 							<label>
 								Observação
 								<input
@@ -477,6 +648,9 @@ export function Settings({ today }: { today: string }) {
 
 					<section className="nutrition-card">
 						<h2>Histórico corporal</h2>
+						{payload?.measurements.length ? (
+							<BodyChart rows={payload.measurements} today={today} />
+						) : null}
 						{!payload?.measurements.length ? (
 							<p>Nenhuma medição registrada ainda.</p>
 						) : (
@@ -488,6 +662,7 @@ export function Settings({ today }: { today: string }) {
 											<th>Peso</th>
 											<th>Gordura</th>
 											<th>Cintura</th>
+											<th>Outras medidas</th>
 											<th>Nota</th>
 										</tr>
 									</thead>
@@ -502,6 +677,13 @@ export function Settings({ today }: { today: string }) {
 													{m.bodyFatPct !== null ? `${m.bodyFatPct}%` : "—"}
 												</td>
 												<td>{m.waistCm !== null ? `${m.waistCm} cm` : "—"}</td>
+												<td>
+													{m.extra?.map((x) => (
+														<div key={x.name}>
+															{x.name} · {x.cm} cm
+														</div>
+													))}
+												</td>
 												<td>{m.note || "—"}</td>
 											</tr>
 										))}
@@ -536,18 +718,19 @@ export function Settings({ today }: { today: string }) {
 					</section>
 
 					<section className="nutrition-card">
-						<h2>Importar histórico integral do Apple Saúde (export.xml)</h2>
+						<h2>Importar métricas do Apple Saúde</h2>
 						<p>
-							Extraia o <code>export.xml</code> do ZIP exportado pelo iPhone e
-							importe séries históricas de FC, FC de repouso, HRV SDNN, passos,
-							energia ativa e SpO₂ com deduplicação idempotente.
+							Selecione o ZIP do iPhone ou o export.xml (até 512 MiB
+							descompactado) e importe séries históricas de FC, FC de repouso,
+							HRV SDNN, passos, energia ativa e SpO₂ com deduplicação
+							idempotente.
 						</p>
 						<div className="controls">
 							<label>
-								Arquivo export.xml
+								Arquivo ZIP ou XML
 								<input
 									type="file"
-									accept=".xml,text/xml"
+									accept=".zip,.xml,text/xml,application/zip"
 									disabled={importingXml}
 									onChange={(e) => setXmlFile(e.target.files?.[0] ?? null)}
 								/>
@@ -588,7 +771,7 @@ export function Settings({ today }: { today: string }) {
 								disabled={!xmlFile || importingXml || !payload?.canSave}
 								onClick={() => void runAppleXmlImport()}
 							>
-								{importingXml ? "Importando XML…" : "Importar métricas do XML"}
+								{importingXml ? "Importando XML…" : "Importar métricas"}
 							</button>
 						</div>
 						{xmlProgress && <p role="status">{xmlProgress}</p>}

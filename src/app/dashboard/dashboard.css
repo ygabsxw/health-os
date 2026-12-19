@@ -871,3 +871,309 @@ button.tile:hover {
 	gap: 10px;
 	flex-wrap: wrap;
 }
+.rail {
+	overflow: auto;
+	gap: 24px;
+}
+.dashboard .rail nav a {
+	font-weight: 600;
+}
+.dashboard .heading {
+	margin: 22px 0 15px;
+}
+.actionRail,
+.quickIntake {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+	align-items: center;
+	margin-bottom: 20px;
+}
+.actionRail :is(a, button),
+.dashboard .quickIntake button,
+.quickIntake input,
+.signals :is(input:not([type="range"], [type="checkbox"]), select) {
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	min-height: 42px;
+	padding: 8px 13px;
+	font-size: 0.85rem;
+	font-weight: 550;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+}
+.actionRail :is(a, button):not(.cta),
+.dashboard .quickIntake button {
+	background: var(--panel);
+}
+.quickIntake {
+	margin: 0;
+}
+.quickIntake input {
+	width: 74px;
+}
+.dashboard .quickIntake button {
+	color: var(--accent);
+	background: var(--wash);
+}
+.batteryStrip {
+	display: grid;
+	align-items: center;
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
+	gap: 5%;
+	margin-bottom: 18px;
+	background: linear-gradient(112deg, var(--wash), var(--panel) 70%);
+}
+.dashboard .batteryStrip > div strong,
+.signalValue {
+	font-size: clamp(1.7rem, 3vw, 2.4rem);
+	letter-spacing: -0.045em;
+	font-weight: 620;
+	display: block;
+}
+.signalValue small,
+.batteryStrip small {
+	letter-spacing: 0;
+}
+.batteryDelta {
+	font-size: 0.85rem;
+	display: grid;
+	gap: 4px;
+}
+.batteryDelta b {
+	color: var(--accent);
+	margin-left: 5px;
+}
+.batteryDelta span:nth-child(2) b {
+	color: var(--amber);
+}
+.flowBox,
+.signals {
+	display: grid;
+	align-content: start;
+	gap: 13px;
+}
+.flowBox,
+.signals,
+.batteryStrip {
+	margin-bottom: 18px;
+	overflow-wrap: anywhere;
+}
+.pair .flowBox {
+	margin: 0;
+}
+.dashboard .flowBox a:hover {
+	color: var(--accent);
+}
+.measureRow,
+.eventLine,
+.dashboard .signalList button {
+	border-top: 1px solid var(--line);
+	padding: 11px 0;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-size: 0.88rem;
+}
+.eventLine {
+	display: grid;
+	grid-template-columns: 55px 1fr auto;
+	gap: 10px;
+	padding-bottom: 0;
+}
+.eventLine time {
+	color: var(--accent);
+}
+.foodProgress,
+.zones {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+	gap: 10px;
+}
+.foodProgress div,
+.zones div {
+	display: grid;
+	gap: 3px;
+	align-content: start;
+}
+.foodProgress progress {
+	width: 100%;
+	height: 6px;
+	accent-color: var(--accent);
+}
+.signals .bar {
+	flex-wrap: wrap;
+}
+.signals small,
+.foodProgress small,
+.batteryStrip small {
+	font-size: 0.78rem;
+}
+.signalGrid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	align-items: start;
+	gap: 4%;
+}
+.signalGrid > div {
+	min-width: 0;
+}
+.signalList {
+	max-height: 385px;
+	overflow-y: auto;
+}
+.dashboard .signalList button {
+	width: 100%;
+	text-align: left;
+	display: grid;
+	grid-template-columns: minmax(92px, 1.3fr) 1fr 1fr;
+	padding: 10px;
+	border: 1px solid transparent;
+	border-bottom-color: var(--line);
+}
+.dashboard .signalList button b {
+	text-align: right;
+	font-weight: 600;
+}
+.signalList small {
+	display: block;
+}
+.signalList [aria-pressed="true"] {
+	background: var(--wash);
+	border-radius: 12px;
+}
+.dashboard .signalName,
+.sleepPlan select {
+	max-width: 100%;
+}
+.spark {
+	width: 100%;
+	height: 32px;
+	color: var(--accent);
+}
+.spark.large {
+	height: 125px;
+}
+.batteryStrip .spark {
+	height: 74px;
+}
+.noSeries {
+	font-size: 0.75rem;
+	color: var(--muted);
+	text-align: center;
+}
+.scrub {
+	width: 100%;
+	accent-color: var(--accent);
+	height: 26px;
+}
+.sleepPlan fieldset {
+	display: grid;
+	gap: 14px;
+}
+.sleepPlan input[type="number"] {
+	max-width: 98px;
+}
+.sleepPlan summary {
+	cursor: pointer;
+	color: var(--accent);
+}
+.sleepPlan label {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	flex-wrap: wrap;
+	font-size: 0.85rem;
+}
+@media (max-width: 940px) {
+	.dashboard .rail nav a {
+		flex-direction: column;
+		gap: 4px;
+		font-size: 0.72rem;
+		padding: 9px 0;
+	}
+	.actionRail {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+		margin-inline: -15px;
+		padding: 3px 15px 5px;
+		white-space: nowrap;
+		margin-bottom: 10px;
+	}
+	.actionRail > * {
+		flex-shrink: 0;
+	}
+}
+@media (max-width: 680px) {
+	.dashboard .heading {
+		align-items: center;
+		gap: 8px;
+		margin: 14px 0 10px;
+	}
+	.heading .dates {
+		gap: 3px;
+	}
+	.heading .dates input {
+		max-width: 125px;
+		padding: 6px;
+		font-size: 0.82rem;
+	}
+	.heading .dates button {
+		width: 34px;
+		height: 36px;
+	}
+	.batteryStrip {
+		grid-template-columns: auto 1fr auto;
+		gap: 8px;
+		padding: 15px;
+		margin-bottom: 12px;
+	}
+	.batteryStrip .spark {
+		height: 52px;
+	}
+	.batteryDelta {
+		grid-column: 1 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 14px;
+		font-size: 0.76rem;
+	}
+	.batteryStrip > svg:last-child {
+		grid-column: 3;
+		grid-row: 1;
+	}
+	.foodProgress {
+		grid-template-columns: 1fr 1fr;
+	}
+	.signalGrid {
+		grid-template-columns: 1fr;
+		gap: 12px;
+	}
+	.dashboard .signalList button {
+		padding: 8px 4px;
+	}
+	.measureRow,
+	.eventLine {
+		font-size: 0.81rem;
+	}
+	.dashboard .quickIntake button {
+		padding-inline: 9px;
+	}
+	.dashboard .top .syncLink {
+		display: none;
+	}
+	.signalList {
+		max-height: 292px;
+	}
+}
+
+.actionRail :is(a, button):hover,
+.dashboard .quickIntake button:hover,
+.batteryStrip:hover,
+.dashboard .signalList button:hover {
+	border-color: var(--accent);
+}

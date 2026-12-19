@@ -1,6 +1,10 @@
 import type { Daily } from "@/engines/overview";
 
 const paths = {
+	food: "M4 3v5q0 3 3 3t3-3V3 M7 3v18 M19 21V3q-5 4-5 11h5",
+	lift: "M2 10v4m3-8v12m3-9v6m0-3h8m0-3v6m3-9v12m3-8v4",
+	trend: "M3 4v16h18 M6 14l5-6 4 3 6-7",
+	gear: "M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M12 2v2m0 16v2M2 12h2m16 0h2",
 	pulse: "M1 12h5l3-8 4 16 3-11 2 3h5",
 	today: "M3 4h7v7H3z M14 4h7v4h-7z M3 15h7v5H3z M14 12h7v8h-7z",
 	sleep: "M20.8 14A9 9 0 0 1 10 3.2a9 9 0 1 0 10.8 10.8Z M18 2v5m-2.5-2.5h5",

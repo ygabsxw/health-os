@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ProviderDescriptor } from "@/ai/providers";
 import type {
 	AiAuditEvent,
+	AiCategory,
 	AiConsentState,
 	AiProvider,
 	AiResponse,
@@ -105,7 +106,44 @@ export function CoachPanel({ today }: { today: string }) {
 	const [question, setQuestion] = useState("");
 	const [days, setDays] = useState<7 | 14 | 30>(14);
 	const [coachBusy, setCoachBusy] = useState(false);
-	const [answer, setAnswer] = useState<AiResponse | null>(null);
+	const [history, setHistory] = useState<
+		{ id: string; question: string; result: AiResponse }[]
+	>([]);
+	const [consent, setConsent] = useState<AiConsentState | null>(null);
+	const [canSave, setCanSave] = useState(false);
+	const [categories, setCategories] = useState<AiCategory[]>([]);
+	const [saving, setSaving] = useState(false);
+	async function authorize(enabled: boolean) {
+		if (!consent) return;
+		setSaving(true);
+		try {
+			const r = await fetch("/api/ai/consent", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					previous: consent.revision,
+					enabled,
+					provider: enabled ? provider : null,
+					model: enabled ? model : null,
+					categories: enabled ? categories : [],
+					dailyLimit,
+				}),
+			});
+			if (!r.ok) throw Error();
+			await loadMeta();
+			setStatusNote(
+				enabled
+					? "Autorização salva."
+					: "Autorização revogada. Respostas locais ativas.",
+			);
+		} catch {
+			setStatusNote(
+				"Não foi possível salvar. Atualize a página e confira sua autorização.",
+			);
+		} finally {
+			setSaving(false);
+		}
+	}
 	const [providers, setProviders] = useState<ProviderDescriptor[]>([]);
 	const [provider, setProvider] = useState<AiProvider>("gemini");
 	const [model, setModel] = useState("gemini-2.5-flash");
@@ -123,6 +161,9 @@ export function CoachPanel({ today }: { today: string }) {
 		if (!res.ok) throw Error();
 		const payload: ConsentPayload = await res.json();
 		if (signal?.aborted) return;
+		setConsent(payload.consent);
+		setCategories(payload.consent.categories);
+		setCanSave(payload.canSave);
 		setProviders(payload.providers);
 		setUsedToday(payload.usedToday);
 		setDailyLimit(payload.consent.dailyLimit);
@@ -220,7 +261,13 @@ export function CoachPanel({ today }: { today: string }) {
 			}
 			if (!res.ok) throw Error();
 			const payload: AiResponse = await res.json();
-			setAnswer(payload);
+			setHistory((old) =>
+				[
+					{ id: crypto.randomUUID(), question: trimmed, result: payload },
+					...old,
+				].slice(0, 30),
+			);
+			setQuestion("");
 			if (payload.quota) {
 				setUsedToday(payload.quota.usedToday);
 				setDailyLimit(payload.quota.limit);
@@ -295,6 +342,75 @@ export function CoachPanel({ today }: { today: string }) {
 						</label>
 					</div>
 				)}
+				<fieldset disabled={!canSave || saving}>
+					<legend>
+						{consent?.enabled
+							? `Autorização ativa · ${consent.provider}`
+							: "Modo local · nenhum provedor autorizado"}
+					</legend>
+					<p>
+						Ao autorizar, o provedor recebe a pergunta e os resumos das
+						categorias marcadas. Fotos também exigem confirmação individual.
+						Gemini gratuito fica bloqueado.
+					</p>
+					<div className="controls">
+						{(
+							["recovery", "training", "habits", "sleep", "nutrition"] as const
+						).map((k) => (
+							<label key={k}>
+								<input
+									type="checkbox"
+									checked={categories.includes(k)}
+									onChange={() =>
+										setCategories((prev) =>
+											prev.includes(k)
+												? prev.filter((x) => x !== k)
+												: [...prev, k],
+										)
+									}
+								/>
+								{
+									{
+										recovery: "Recuperação e energia",
+										training: "Treino",
+										habits: "Hábitos",
+										sleep: "Sono",
+										nutrition: "Nutrição",
+									}[k]
+								}
+							</label>
+						))}
+					</div>
+					<div className="controls">
+						<label>
+							Limite diário
+							<input
+								type="number"
+								min={1}
+								max={30}
+								value={dailyLimit}
+								onChange={(e) => setDailyLimit(Number(e.target.value))}
+							/>
+						</label>
+						<button
+							type="button"
+							disabled={
+								!categories.length ||
+								!providers.find((p) => p.id === provider)?.configured
+							}
+							onClick={() => void authorize(true)}
+						>
+							Autorizar seleção
+						</button>
+						<button
+							type="button"
+							disabled={!consent?.enabled}
+							onClick={() => void authorize(false)}
+						>
+							Revogar autorização
+						</button>
+					</div>
+				</fieldset>
 				<div className="actions coach-prompts">
 					{quickQuestions.map((item) => (
 						<button type="button" key={item} onClick={() => setQuestion(item)}>
@@ -333,7 +449,22 @@ export function CoachPanel({ today }: { today: string }) {
 				</div>
 			</form>
 
-			{answer && <AiResultBlock title="Resposta do Coach" result={answer} />}
+			{history.length > 0 && (
+				<>
+					<div className="coach-head">
+						<p>
+							Conversa privada desta aba · até 30 respostas, descartadas ao sair
+							da tela.
+						</p>
+						<button type="button" onClick={() => setHistory([])}>
+							Apagar conversa
+						</button>
+					</div>
+					{history.map(({ id, question, result }) => (
+						<AiResultBlock key={id} title={question} result={result} />
+					))}
+				</>
+			)}
 
 			{recentEvents.length > 0 && (
 				<details className="nutrition-card">
