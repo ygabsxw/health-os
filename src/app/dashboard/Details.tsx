@@ -331,7 +331,7 @@ export function GarminActivities({
 		<section className="tile activities">
 			<div className="bar">
 				<h2>Atividades Garmin</h2>
-				<a className="textBtn" href="/treinos">
+				<a className="textBtn" href="/treinos#vinculos">
 					Abrir em Treinos <Icon name="arrow" size={16} />
 				</a>
 			</div>
@@ -679,27 +679,32 @@ export function BriefingCard({
 			) : (
 				<>
 					<p className="briefingSummary">{briefing.summary}</p>
-					{briefing.facts.length > 0 && (
-						<ul className="briefingList">
-							{briefing.facts.slice(0, 4).map((fact) => (
-								<li key={`${fact.date}-${fact.source}-${fact.statement}`}>
-									<span>{fact.statement}</span>
-									<small>
-										{fact.source} · {fact.date}
-									</small>
-								</li>
-							))}
-						</ul>
-					)}
-					{briefing.hypotheses.length > 0 && (
-						<div className="briefingNotes">
-							{briefing.hypotheses.slice(0, 2).map((item) => (
-								<p key={`${item.basis}-${item.statement}`}>
-									<strong>Hipótese:</strong> {item.statement}{" "}
-									<small>({item.basis})</small>
-								</p>
-							))}
-						</div>
+					{(briefing.facts.length > 0 || briefing.hypotheses.length > 0) && (
+						<details>
+							<summary>Ver dados e hipóteses</summary>
+							{briefing.facts.length > 0 && (
+								<ul className="briefingList">
+									{briefing.facts.slice(0, 4).map((fact) => (
+										<li key={`${fact.date}-${fact.source}-${fact.statement}`}>
+											<span>{fact.statement}</span>
+											<small>
+												{fact.source} · {fact.date}
+											</small>
+										</li>
+									))}
+								</ul>
+							)}
+							{briefing.hypotheses.length > 0 && (
+								<div className="briefingNotes">
+									{briefing.hypotheses.slice(0, 2).map((item) => (
+										<p key={`${item.basis}-${item.statement}`}>
+											<strong>Hipótese:</strong> {item.statement}{" "}
+											<small>({item.basis})</small>
+										</p>
+									))}
+								</div>
+							)}
+						</details>
 					)}
 					{briefing.actions.length > 0 && (
 						<div className="briefingActions">

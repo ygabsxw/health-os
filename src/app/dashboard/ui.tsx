@@ -1,6 +1,8 @@
 import type { Daily } from "@/engines/overview";
 
 const paths = {
+	more: "M4 12h.1M12 12h.1M20 12h.1",
+	journal: "M5 4a2 2 0 0 1 2-2h12v16H7a2 2 0 0 0 0 4h12M5 4v16M9 7h6M9 11h4",
 	food: "M4 3v5q0 3 3 3t3-3V3 M7 3v18 M19 21V3q-5 4-5 11h5",
 	lift: "M2 10v4m3-8v12m3-9v6m0-3h8m0-3v6m3-9v12m3-8v4",
 	trend: "M3 4v16h18 M6 14l5-6 4 3 6-7",

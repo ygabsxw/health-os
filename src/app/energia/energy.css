@@ -99,14 +99,15 @@
 .eb section,
 .eb aside {
 	padding: clamp(16px, 2.2vw, 26px);
-	background: #101f22;
+	background: var(--sheet);
 	border: 1px solid var(--line);
 	border-radius: 22px;
 	min-width: 0;
 }
 .eb section.eb-main {
 	background:
-		radial-gradient(ellipse 65% 36% at 10% 20%, #19423f60, transparent), #101f22;
+		radial-gradient(ellipse 65% 36% at 10% 20%, #6259cc33, transparent),
+		var(--sheet);
 }
 .eb aside section {
 	background: none;
@@ -150,7 +151,7 @@
 	display: none;
 }
 .eb-toggle {
-	background: #091516;
+	background: #101420;
 	border-radius: 12px;
 	padding: 4px;
 	gap: 0;
@@ -164,7 +165,7 @@
 	font-weight: 550;
 }
 .eb .eb-toggle button[aria-pressed="true"] {
-	background: #24383b;
+	background: #282e40;
 	color: white;
 }
 .eb [data-source="garmin"] {
@@ -237,7 +238,7 @@
 }
 .eb-readout,
 .eb-checks span {
-	background: #1a3032;
+	background: #20263a;
 	border-radius: 12px;
 	padding: 12px 16px;
 	font-size: 14px;
@@ -384,5 +385,5 @@
 }
 
 .eb .eb-strip a:hover {
-	background: #193838;
+	background: #25283f;
 }

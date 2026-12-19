@@ -43,6 +43,7 @@ test("journal handles missing check-in fields, custom habits and edits on mobile
 				/@(import|source)[^;]+;/g,
 				"",
 			) +
+			(await readFile("src/app/interface.css", "utf8")) +
 			(await readFile("src/app/journal/journal.css", "utf8")),
 	});
 	await page.addScriptTag({ content: output.output[0].code });

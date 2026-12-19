@@ -94,6 +94,13 @@ test.describe("isolated synthetic dashboard", () => {
 					await page.evaluate(() => document.documentElement.scrollWidth),
 				).toBeLessThanOrEqual(width);
 			await fits();
+			if (width === 390) {
+				await page.getByRole("button", { name: "Mais", exact: true }).click();
+				const nav = page.getByRole("dialog", { name: "Mais áreas" });
+				await expect(nav.getByRole("link", { name: "Energia" })).toBeVisible();
+				await nav.getByRole("button", { name: "Fechar menu" }).click();
+				await expect(nav).toBeHidden();
+			}
 			await page.getByRole("button", { name: "Fazer check-in" }).click();
 			const submit = page.getByRole("button", { name: "Simular check-in" });
 			await expect(submit).toBeDisabled();

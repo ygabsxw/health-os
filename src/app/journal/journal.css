@@ -55,8 +55,8 @@
 .journal :is(input, select, textarea) {
 	min-width: 0;
 	width: 100%;
-	border: 1px solid #334a4a;
-	background: #0c181a;
+	border: 1px solid #34394e;
+	background: #101420;
 	color: #f3f8f7;
 	padding: 9px;
 	border-radius: 10px;
@@ -84,7 +84,7 @@
 .journal summary {
 	border-radius: 10px;
 	cursor: pointer;
-	background: #203336;
+	background: #22283a;
 	color: #def2ee;
 	padding: 9px 11px;
 	min-height: 42px;
@@ -93,7 +93,7 @@
 }
 .journal button:where(:hover),
 .journal summary:where(:hover) {
-	background: #2a4645;
+	background: #303750;
 }
 .journal button:where(:disabled) {
 	opacity: 0.65;
@@ -124,9 +124,9 @@
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .jPeriods button {
-	background: #173d38;
-	border: 1px solid #326055;
-	color: #c9fae5;
+	background: #282949;
+	border: 1px solid #47456d;
+	color: #d7d3ff;
 }
 .jWeek {
 	display: grid;
@@ -139,7 +139,7 @@
 	text-transform: uppercase;
 	font-size: 11px;
 	font-weight: 500;
-	background: #142628;
+	background: #181c2b;
 	color: var(--muted);
 }
 .jWeek button b {
@@ -176,7 +176,7 @@
 }
 .jPanel {
 	padding: clamp(15px, 3vw, 24px);
-	background: #111e21;
+	background: var(--sheet);
 	border-radius: 20px;
 	border: 1px solid var(--line);
 	scroll-margin-top: 14px;
@@ -189,7 +189,7 @@
 	padding: 14px 0 0;
 }
 .jHero {
-	background: linear-gradient(110deg, #13302c, #112224);
+	background: linear-gradient(110deg, #272744, #191d2e);
 }
 .jHero svg {
 	color: var(--accent);
@@ -237,7 +237,7 @@
 }
 .jResults > div {
 	padding: 12px;
-	background: #19342f;
+	background: #292848;
 	border-radius: 14px;
 }
 .jResults > div + div {
@@ -259,8 +259,8 @@
 	transform: translateX(-50%);
 	max-width: calc(100% - 32px);
 	width: max-content;
-	border: 1px solid #527773;
-	background: #142e30;
+	border: 1px solid #514d83;
+	background: #24253c;
 	box-shadow: 0 10px 40px #0007;
 	padding: 10px 12px 10px 18px;
 	border-radius: 16px;

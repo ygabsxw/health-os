@@ -1,3 +1,4 @@
+import { Brand } from "../Brand";
 import { PasswordForm } from "./PasswordForm";
 
 export default async function PasswordPage({
@@ -7,7 +8,10 @@ export default async function PasswordPage({
 }) {
 	const { token, error } = await searchParams;
 	return (
-		<main>
+		<main className="resetAccess">
+			<header>
+				<Brand />
+			</header>
 			<div className="stage">
 				<section className="panel">
 					<h1>Definir senha</h1>

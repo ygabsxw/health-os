@@ -5,6 +5,7 @@ import { defaultMuscle } from "@/engines/muscle";
 import { muscles, relativeVolumes } from "@/engines/training";
 import type { Draft } from "@/validation/training";
 import { totals, type Workout, workout } from "@/validation/workouts";
+import { Icon } from "../dashboard/ui";
 import { RestTimer } from "./RestTimer";
 import { Exercise, ExerciseNames, Progress, Summary } from "./Strength";
 import { TrainingHistory } from "./TrainingHistory";
@@ -24,6 +25,14 @@ function localTime(at: string) {
 		.toISOString()
 		.slice(0, 16);
 }
+const sections = [
+	["workout-form", "Registrar", "lift"],
+	["musculos", "Mapa muscular", "pulse"],
+	["calendario", "Calendário", "calendar"],
+	["historico", "Histórico", "trend"],
+	["vinculos", "Vincular fontes", "sync"],
+] as const;
+export type TrainingSection = (typeof sections)[number][0];
 export function Training({ timezone }: { timezone: string }) {
 	const {
 		library,
@@ -38,6 +47,28 @@ export function Training({ timezone }: { timezone: string }) {
 		records,
 		change,
 	} = useTraining();
+	const [section, setSection] = useState<TrainingSection>("workout-form");
+	useEffect(() => {
+		function syncTab() {
+			const key = location.hash.slice(1);
+			setSection(
+				key === "muscle-lab"
+					? "musculos"
+					: (sections.find(([value]) => value === key)?.[0] ?? "workout-form"),
+			);
+			if (key === "muscle-lab")
+				requestAnimationFrame(() =>
+					document.getElementById(key)?.scrollIntoView(),
+				);
+		}
+		syncTab();
+		window.addEventListener("hashchange", syncTab);
+		return () => window.removeEventListener("hashchange", syncTab);
+	}, []);
+	function openTab(key: TrainingSection) {
+		setSection(key);
+		window.history.replaceState(window.history.state, "", `#${key}`);
+	}
 	const [kind, setKind] = useState<Workout["kind"]>("strength");
 	const [rows, setRows] = useState(1);
 	const [seed, setSeed] = useState<Workout | null>(null);
@@ -165,7 +196,8 @@ export function Training({ timezone }: { timezone: string }) {
 			value.kind === "strength" ? value.sets.length : value.rounds.length,
 		);
 		setFormKey((key) => key + 1);
-		document.getElementById("workout-form")?.scrollIntoView();
+		openTab("workout-form");
+		requestAnimationFrame(() => formRef.current?.scrollIntoView());
 	}
 	function reset() {
 		tick(undefined);
@@ -307,17 +339,23 @@ export function Training({ timezone }: { timezone: string }) {
 		<>
 			<p>
 				{persist
-					? "Registre uma sessão concluída."
+					? "Registre sessões e acompanhe sua evolução."
 					: library.canSave
 						? "A migração 004 habilita o histórico. Nesta tela, os registros ficam na memória da aba."
 						: "Os novos registros ficam na memória desta aba até sair ou recarregar."}
 			</p>
-			<nav className="training-links">
-				<a href="#workout-form">Registrar</a>
-				<a href="#musculos">Mapa muscular</a>
-				<a href="#calendario">Calendário</a>
-				<a href="#historico">Histórico</a>
-				<a href="#vinculos">Vincular fontes</a>
+			<nav className="toggle" aria-label="Seções de treino">
+				{sections.map(([key, label, icon]) => (
+					<button
+						key={key}
+						type="button"
+						aria-pressed={section === key}
+						onClick={() => openTab(key)}
+					>
+						<Icon name={icon} size={16} />
+						{label}
+					</button>
+				))}
 			</nav>
 			{!extras.planning && persist && (
 				<p>
@@ -325,9 +363,12 @@ export function Training({ timezone }: { timezone: string }) {
 					012.
 				</p>
 			)}
-			<RestTimer />
+			<div hidden={section !== "workout-form"}>
+				<RestTimer />
+			</div>
 			<ExerciseNames records={records} />
 			<form
+				hidden={section !== "workout-form"}
 				id="workout-form"
 				ref={formRef}
 				key={formKey}
@@ -826,7 +867,7 @@ export function Training({ timezone }: { timezone: string }) {
 				</fieldset>
 			</form>
 			<p role="status">{message}</p>
-			{completed && (
+			{section === "workout-form" && completed && (
 				<Summary
 					entry={records.find((w) => w.id === completed.id) ?? completed}
 					records={records}
@@ -834,8 +875,9 @@ export function Training({ timezone }: { timezone: string }) {
 					timezone={timezone}
 				/>
 			)}
-			<Progress records={records} />
+			{section === "historico" && <Progress records={records} />}
 			<TrainingHistory
+				section={section}
 				records={records}
 				extras={extras}
 				change={change}
@@ -843,39 +885,40 @@ export function Training({ timezone }: { timezone: string }) {
 				reuse={reuse}
 				timezone={timezone}
 			/>
-			{extras.imports.some((item) => item.source === "garmin") && (
-				<section>
-					<h2>Atividades sincronizadas da Garmin</h2>
-					<ul>
-						{extras.imports
-							.filter((item) => item.source === "garmin")
-							.slice(0, 60)
-							.map((item) => {
-								const key = `${item.source}:${item.key}`;
-								const linked = extras.links[key];
-								const parts = [
-									item.day,
-									`${(item.seconds / 60).toFixed(1)} min`,
-								];
-								if (item.avgHr !== undefined)
-									parts.push(`FC média ${Math.round(item.avgHr)} bpm`);
-								if (item.distanceM !== undefined && item.distanceM > 0)
-									parts.push(`${(item.distanceM / 1000).toFixed(2)} km`);
-								if (linked) parts.push("Vinculada");
-								return (
-									<li key={key}>
-										<strong>{item.label}</strong> · {parts.join(" · ")}
-									</li>
-								);
-							})}
-					</ul>
-					<p>
-						Para vincular uma atividade Garmin a uma sessão manual, abra
-						Reconciliar com Garmin e Apple Saúde acima.
-					</p>
-				</section>
-			)}
-			<section>
+			{section === "vinculos" &&
+				extras.imports.some((item) => item.source === "garmin") && (
+					<section>
+						<h2>Atividades sincronizadas da Garmin</h2>
+						<ul>
+							{extras.imports
+								.filter((item) => item.source === "garmin")
+								.slice(0, 60)
+								.map((item) => {
+									const key = `${item.source}:${item.key}`;
+									const linked = extras.links[key];
+									const parts = [
+										item.day,
+										`${(item.seconds / 60).toFixed(1)} min`,
+									];
+									if (item.avgHr !== undefined)
+										parts.push(`FC média ${Math.round(item.avgHr)} bpm`);
+									if (item.distanceM !== undefined && item.distanceM > 0)
+										parts.push(`${(item.distanceM / 1000).toFixed(2)} km`);
+									if (linked) parts.push("Vinculada");
+									return (
+										<li key={key}>
+											<strong>{item.label}</strong> · {parts.join(" · ")}
+										</li>
+									);
+								})}
+						</ul>
+						<p>
+							Para vincular uma atividade Garmin a uma sessão manual, abra
+							Reconciliar com Garmin e Apple Saúde acima.
+						</p>
+					</section>
+				)}
+			<section hidden={section !== "historico"}>
 				<h2 id="historico">Sessões recentes</h2>
 				{!records.length && <p>Nenhum treino registrado.</p>}
 				{records.slice(0, 50).map((item) => {

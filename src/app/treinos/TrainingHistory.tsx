@@ -14,7 +14,9 @@ import { Calendar } from "./Calendar";
 import { readActivities } from "./imports";
 import { MuscleReadiness } from "./MuscleReadiness";
 
+import type { TrainingSection } from "./Training";
 export function TrainingHistory({
+	section,
 	records,
 	extras,
 	busy,
@@ -22,6 +24,7 @@ export function TrainingHistory({
 	reuse,
 	timezone,
 }: {
+	section: TrainingSection;
 	records: Workout[];
 	extras: TrainingExtras;
 	busy: boolean;
@@ -64,7 +67,7 @@ export function TrainingHistory({
 	const found = records.find((r) => r.id === templateSession);
 	return (
 		<>
-			<details>
+			<details hidden={section !== "workout-form"}>
 				<summary>Templates de treino</summary>
 				<p>
 					Salve uma sessão como modelo para preencher o formulário em outro dia.
@@ -203,7 +206,7 @@ export function TrainingHistory({
 					</div>
 				))}
 			</details>
-			<details>
+			<details hidden={section !== "historico"}>
 				<summary>Recordes de musculação</summary>
 				<dl>
 					{Object.entries(loads).map(([kind, stats]) => (
@@ -254,22 +257,26 @@ export function TrainingHistory({
 					de até 500 sessões persistidas mais os registros da aba.
 				</p>
 			</details>
-			<MuscleReadiness
-				records={records}
-				extras={extras}
-				busy={busy}
-				change={change}
-				timezone={timezone}
-			/>
-			<Calendar
-				records={records}
-				extras={extras}
-				change={change}
-				busy={busy}
-				reuse={reuse}
-				timezone={timezone}
-			/>
-			<details id="vinculos">
+			<div hidden={section !== "musculos"}>
+				<MuscleReadiness
+					records={records}
+					extras={extras}
+					busy={busy}
+					change={change}
+					timezone={timezone}
+				/>
+			</div>
+			<div hidden={section !== "calendario"}>
+				<Calendar
+					records={records}
+					extras={extras}
+					change={change}
+					busy={busy}
+					reuse={reuse}
+					timezone={timezone}
+				/>
+			</div>
+			<details hidden={section !== "vinculos"} id="vinculos">
 				<summary>Reconciliar com Garmin e Apple Saúde</summary>
 				<p>
 					O arquivo fica no dispositivo. Só os resumos dos treinos são
@@ -415,6 +422,11 @@ export function TrainingHistory({
 								>
 									Desfazer vínculo
 								</button>
+							) : !sorted.length ? (
+								<p>
+									Nenhuma sessão compatível. Para vincular esta atividade,
+									registre o mesmo treino na aba Registrar.
+								</p>
 							) : (
 								<div className="controls">
 									<label>

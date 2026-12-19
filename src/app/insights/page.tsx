@@ -19,9 +19,9 @@ export default async function InsightsPage() {
 				</header>
 				<section className="workspace">
 					<h1>Diário e insights</h1>
-					<div className="actions">
-						<Link href="/journal">Registrar no diário ↗</Link> ·{" "}
-						<Link href="/journal#impact">Impacto dos hábitos ↗</Link> ·{" "}
+					<div className="relatedLinks">
+						<Link href="/journal">Registrar no diário ↗</Link>
+						<Link href="/journal#impact">Impacto dos hábitos ↗</Link>
 						<Link href="/?view=calendar">Histórico ↗</Link>
 					</div>
 					<Insights today={localDay(new Date(), zone())} />

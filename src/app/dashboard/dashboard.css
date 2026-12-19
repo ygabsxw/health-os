@@ -1,21 +1,18 @@
 .dashboard {
-	--page: #0a1214;
-	--panel: #111e21;
-	--rail: #0c181a;
-	--line: #253537;
-	--ink: #f3f8f7;
-	--muted: #a0b5b6;
-	--accent: #75e3ba;
-	--violet: #b3a2ff;
-	--amber: #ffbd82;
-	--wash: #19342f;
+	--page: var(--canvas);
+	--panel: var(--sheet);
+	--rail: #101420;
+	--line: var(--edge);
+	--ink: var(--text);
+	--muted: var(--secondary);
+	--accent: #6ce0c4;
+	--violet: var(--iris);
+	--amber: #ffb27e;
+	--wash: #193435;
 	color: var(--ink);
 	background:
-		radial-gradient(ellipse 80% 50% at 55% 0%, #42786916, transparent),
+		radial-gradient(ellipse 80% 450px at 65% 0%, #7976fa10, transparent),
 		var(--page);
-	display: grid;
-	grid-template-columns: 232px minmax(0, 1fr);
-	align-items: start;
 	font-variant-numeric: tabular-nums;
 	letter-spacing: -0.012em;
 }
@@ -57,60 +54,9 @@
 .dashboard svg {
 	flex-shrink: 0;
 }
-.dashboard .brand {
-	font-size: 23px;
-	color: var(--ink);
-}
-:where(.dashboard) .brand svg,
 .feeling svg,
 .sourceLink > svg:where(:first-child) {
 	color: var(--accent);
-}
-.rail {
-	position: sticky;
-	top: 0;
-	height: 100svh;
-	background: var(--rail);
-	border-right: 1px solid var(--line);
-	display: flex;
-	flex-direction: column;
-	padding: 32px 18px;
-	gap: 52px;
-}
-.rail .brand {
-	margin-left: 13px;
-}
-.rail nav,
-.railEnd {
-	display: grid;
-	gap: 7px;
-}
-.railEnd {
-	margin-top: auto;
-	border-top: 1px solid var(--line);
-	padding-top: 20px;
-}
-.rail button,
-.rail a,
-.mobileEnd a,
-.mobileEnd button {
-	display: flex;
-	align-items: center;
-	gap: 13px;
-	padding: 14px 16px;
-	border-radius: 12px;
-	color: var(--muted);
-	font-size: 0.95rem;
-	font-weight: 550;
-	width: 100%;
-}
-.rail [aria-current="page"] {
-	background: var(--wash);
-	color: var(--accent);
-}
-.mobileEnd,
-.top .brand {
-	display: none;
 }
 .desk {
 	width: min(100%, 1240px);
@@ -526,15 +472,15 @@ button.tile:hover {
 	font-size: 0.83rem;
 	border: none;
 }
-.journal,
+.checkinForm,
 .sources {
 	max-width: 760px;
 }
-.journal legend,
+.checkinForm legend,
 .sources h3 {
 	font-weight: 570;
 }
-.journal fieldset {
+.checkinForm fieldset {
 	margin: 24px 0 0;
 }
 .choices {
@@ -580,7 +526,7 @@ button.tile:hover {
 	font-size: 0.77rem;
 	color: var(--muted);
 }
-.journal .cta {
+.checkinForm .cta {
 	width: 100%;
 	margin-top: 24px;
 }
@@ -625,20 +571,12 @@ button.tile:hover {
 .sources > h3 {
 	margin-top: 24px;
 }
-.rail button:hover,
-.rail a:hover,
 .tools button:hover,
 .dates button:hover {
 	background: var(--panel);
 	color: var(--ink);
 }
 @media (max-width: 1120px) {
-	.dashboard {
-		grid-template-columns: 190px minmax(0, 1fr);
-	}
-	.rail {
-		padding-inline: 10px;
-	}
 	.desk {
 		padding-inline: 24px;
 	}
@@ -657,43 +595,6 @@ button.tile:hover {
 @media (max-width: 940px) {
 	.dashboard {
 		display: block;
-	}
-	.rail {
-		display: contents;
-	}
-	.rail .brand,
-	.railEnd,
-	.top .syncLink {
-		display: none;
-	}
-	.top .brand {
-		display: flex;
-	}
-	.mobileEnd {
-		display: flex;
-		flex-wrap: wrap;
-		margin-top: 20px;
-		justify-content: space-between;
-		border-top: 1px solid var(--line);
-	}
-	.rail nav {
-		display: grid;
-		grid-template-columns: repeat(5, 1fr);
-		position: fixed;
-		z-index: 4;
-		bottom: 0;
-		left: 0;
-		right: 0;
-		background: var(--rail);
-		border-top: 1px solid var(--line);
-		padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
-		gap: 1px;
-	}
-	.rail nav button {
-		flex-direction: column;
-		gap: 4px;
-		font-size: 0.72rem;
-		padding: 9px 0;
 	}
 	.desk {
 		padding-bottom: calc(100px + env(safe-area-inset-bottom));
@@ -786,7 +687,7 @@ button.tile:hover {
 		font-size: 0.73rem;
 	}
 	.history,
-	.journal {
+	.checkinForm {
 		padding: 14px 12px;
 	}
 	.choices {
@@ -816,7 +717,7 @@ button.tile:hover {
 	.week {
 		padding-inline: 12px;
 	}
-	.journal .choices input {
+	.checkinForm .choices input {
 		width: 100%;
 	}
 }
@@ -870,13 +771,6 @@ button.tile:hover {
 	align-items: center;
 	gap: 10px;
 	flex-wrap: wrap;
-}
-.rail {
-	overflow: auto;
-	gap: 24px;
-}
-.dashboard .rail nav a {
-	font-weight: 600;
 }
 .dashboard .heading {
 	margin: 22px 0 15px;
@@ -1087,26 +981,6 @@ button.tile:hover {
 	align-items: center;
 	flex-wrap: wrap;
 	font-size: 0.85rem;
-}
-@media (max-width: 940px) {
-	.dashboard .rail nav a {
-		flex-direction: column;
-		gap: 4px;
-		font-size: 0.72rem;
-		padding: 9px 0;
-	}
-	.actionRail {
-		flex-wrap: nowrap;
-		overflow-x: auto;
-		scrollbar-width: none;
-		margin-inline: -15px;
-		padding: 3px 15px 5px;
-		white-space: nowrap;
-		margin-bottom: 10px;
-	}
-	.actionRail > * {
-		flex-shrink: 0;
-	}
 }
 @media (max-width: 680px) {
 	.dashboard .heading {

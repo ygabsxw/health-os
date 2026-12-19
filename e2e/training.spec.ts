@@ -52,6 +52,12 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	await form.locator("[name=start]").fill("2026-01-01T08:00");
 	await form.locator("[name=minutes]").fill("45");
 	await form.getByLabel("Exercício").fill("Supino");
+	for (const section of ["Mapa muscular", "Calendário"]) {
+		await page.getByRole("button", { name: section, exact: true }).click();
+		await expect(form).toBeHidden();
+	}
+	await page.getByRole("button", { name: "Registrar", exact: true }).click();
+	await expect(form.getByLabel("Exercício")).toHaveValue("Supino");
 	await form.getByLabel("Repetições", { exact: true }).fill("6");
 	await form.getByLabel("Carga (kg)").fill("60");
 	await form.getByLabel("Músculo primário").selectOption("chest");
@@ -65,6 +71,7 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	await page.getByRole("button", { name: "Salvar template" }).click();
 	await page.getByRole("button", { name: "Usar A", exact: true }).click();
 	await expect(form.getByLabel("Exercício")).toHaveValue("Supino");
+	await page.getByRole("button", { name: "Histórico", exact: true }).click();
 	await page
 		.locator("summary")
 		.filter({ hasText: /Musculação · .*45 min/ })
@@ -72,8 +79,12 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	await page.getByRole("button", { name: "Editar sessão" }).click();
 	await form.getByLabel("Carga (kg)").fill("65");
 	await form.getByRole("button", { name: "Registrar nesta aba" }).click();
+	await page.getByRole("button", { name: "Histórico", exact: true }).click();
 	await page.getByText("Recordes de musculação", { exact: true }).click();
 	await expect(page.getByRole("cell", { name: "65 kg" })).toBeVisible();
+	await page
+		.getByRole("button", { name: "Vincular fontes", exact: true })
+		.click();
 	await page
 		.getByText("Reconciliar com Garmin e Apple Saúde", { exact: true })
 		.click();

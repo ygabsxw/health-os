@@ -1,4 +1,5 @@
 import { zone } from "@/server/lab";
+import { Brand } from "./Brand";
 import { Dashboard } from "./dashboard/Dashboard";
 import "./dashboard/dashboard.css";
 import { authClient, sessionOwner } from "@/server/auth";
@@ -13,24 +14,19 @@ export default async function Home({
 	const owner = await sessionOwner().catch(() => null);
 	if (owner) return <Dashboard timezone={zone()} />;
 	return (
-		<main>
-			<header className="flex items-center justify-between">
-				<div className="brand">
-					<svg
-						aria-hidden="true"
-						viewBox="0 0 40 40"
-						width="38"
-						fill="none"
-						stroke="currentColor"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-						strokeWidth="3.8"
-					>
-						<path d="M4 20h8l5-14 6 28 5-14h8" />
-						<path d="M6 13a16 16 0 0 1 6-6M28 33a16 16 0 0 0 6-6" />
-					</svg>
-					Health OS
+		<main className="access">
+			<div className="cover">
+				<Brand />
+				<div className="intro">
+					<strong>
+						Seu corpo.
+						<br />
+						Seu ritmo.
+					</strong>
+					<p>Sono, treino e recuperação em um só lugar.</p>
 				</div>
+			</div>
+			<div className="stage">
 				<div className="privacy">
 					<svg
 						aria-hidden="true"
@@ -45,8 +41,7 @@ export default async function Home({
 					</svg>
 					Acesso privado
 				</div>
-			</header>
-			<div className="stage">
+
 				{(await searchParams).logout === "local" && (
 					<p role="alert" className="notice">
 						Sessão removida neste navegador. Revogação remota não confirmada.

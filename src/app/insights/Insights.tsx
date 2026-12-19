@@ -524,7 +524,7 @@ export function Insights({ today }: { today: string }) {
 					</p>
 					<div className="actions">
 						<a href="/configuracoes?tab=body">Evolução corporal</a>
-						<a href="/treinos">Progressão e recordes</a>
+						<a href="/treinos#historico">Progressão e recordes</a>
 						<a href="/journal">Hábitos</a>
 						<a href={`/?day=${end}&view=recovery`}>Monitor de saúde</a>
 					</div>

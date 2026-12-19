@@ -54,7 +54,7 @@ export function Checkin({
 	const ready = scores.safeParse(draft);
 	return (
 		<form
-			className="tile journal"
+			className="tile checkinForm"
 			onSubmit={async (e) => {
 				e.preventDefault();
 				if (busy || !ready.success) return;

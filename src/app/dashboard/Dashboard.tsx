@@ -4,6 +4,8 @@ import { localDay, shift } from "@/engines/contracts";
 import type { Overview } from "@/engines/overview";
 import type { AiResponse } from "@/validation/ai";
 import type { Entry } from "@/validation/checkin";
+import { Brand } from "../Brand";
+import { SectionNav } from "../SectionNav";
 import { Checkin, Ratings } from "./Checkin";
 import { Battery, DayFlow } from "./DayFlow";
 import {
@@ -349,68 +351,14 @@ export function Dashboard({ timezone }: { timezone: string }) {
 		page === "strain";
 	return (
 		<main className={`dashboard ${light ? "daylight" : ""}`}>
-			<aside className="rail">
-				<div className="brand">
-					<Icon name="pulse" size={30} />
-					Health OS
-				</div>
-				<nav aria-label="Principal">
-					{(["today", "sleep"] as const).map((key) => (
-						<button
-							key={key}
-							type="button"
-							disabled={busy}
-							aria-current={page === key ? "page" : undefined}
-							onClick={() => navigate(key, key === "today" ? today : dateKey)}
-						>
-							<Icon name={key} />
-							{views[key]}
-						</button>
-					))}
-					<a href="/treinos">
-						<Icon name="lift" />
-						Treinos
-					</a>
-					<a href={`/nutricao?day=${dateKey}`}>
-						<Icon name="food" />
-						Nutrição
-					</a>
-					<a href="/insights">
-						<Icon name="trend" />
-						Insights
-					</a>
-				</nav>
-				<div className="railEnd">
-					<a href={`/journal?day=${dateKey}`}>
-						<Icon name="check" />
-						Diário
-					</a>
-					<a href={`/energia?day=${dateKey}`}>
-						<Icon name="bolt" />
-						Energia
-					</a>
-					<a href="/lab">
-						<Icon name="lab" />
-						Algorithm Lab
-					</a>
-					<a href="/configuracoes">
-						<Icon name="gear" />
-						Configurações
-					</a>
-					<form method="post" action="/api/auth/logout">
-						<button type="submit">
-							<Icon name="logout" />
-							Sair
-						</button>
-					</form>
-				</div>
-			</aside>
+			<SectionNav
+				active={page === "sleep" ? "/?view=sleep" : "/"}
+				day={dateKey}
+				onView={(key) => navigate(key, key === "today" ? today : dateKey)}
+			/>
 			<section className="desk">
 				<header className="top">
-					<div className="brand">
-						<Icon name="pulse" size={27} />
-						Health OS
-					</div>
+					<Brand />
 					<button
 						type="button"
 						className="syncLink"
@@ -519,7 +467,27 @@ export function Dashboard({ timezone }: { timezone: string }) {
 							{current ? "Editar check-in" : "Fazer check-in"}
 						</button>
 					)}
-					{!sample && <a href={`/journal?day=${dateKey}`}>+ Hábito</a>}
+					{!sample && (
+						<details className="addEntry">
+							<summary>
+								+ Registrar <Icon name="down" size={15} />
+							</summary>
+							<div>
+								<a href={`/journal?day=${dateKey}`}>
+									<Icon name="journal" />
+									Hábito
+								</a>
+								<a href={`/nutricao?day=${dateKey}`}>
+									<Icon name="food" />
+									Refeição
+								</a>
+								<a href="/treinos#workout-form">
+									<Icon name="lift" />
+									Treino
+								</a>
+							</div>
+						</details>
+					)}
 					<button type="button" onClick={() => navigate("calendar", dateKey)}>
 						<Icon name="calendar" size={16} />
 						Histórico
@@ -528,15 +496,6 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						<Icon name="sync" size={16} />
 						Fontes
 					</button>
-					{!sample && (
-						<>
-							<a href={`/nutricao?day=${dateKey}`}>+ Refeição</a>
-							<a href="/treinos">+ Treino</a>
-							<a href="/configuracoes" aria-label="Preferências">
-								<Icon name="gear" size={18} />
-							</a>
-						</>
-					)}
 				</div>
 				{notice && (
 					<p className="sample" role="status">
@@ -560,15 +519,13 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						<>
 							{page === "today" && (
 								<>
+									<h2 className="groupTitle firstTitle">Visão geral</h2>
 									<Summary row={row} models={data.models} select={view} />
 									<Battery
 										key={dateKey + String(sample)}
 										day={dateKey}
 										demo={sample}
 									/>
-									{!sample && (
-										<DayFlow key={dateKey} day={dateKey} data={data} />
-									)}
 									<div className="pair">
 										<Week
 											days={rows}
@@ -632,6 +589,11 @@ export function Dashboard({ timezone }: { timezone: string }) {
 											onRefresh={() => void loadBriefing(true)}
 										/>
 									)}
+									{!sample && <h2 className="groupTitle">Rotina do dia</h2>}
+									{!sample && (
+										<DayFlow key={dateKey} day={dateKey} data={data} />
+									)}
+									<h2 className="groupTitle">Tendências e atividades</h2>
 									<Signals
 										days={rows}
 										open={(day) => navigate("calendar", day, true)}
@@ -807,28 +769,6 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						</>
 					)
 				)}
-				<div className="mobileEnd">
-					<a href="/nutricao">Nutrição</a>
-					<a href="/insights">Diário e insights</a>
-					<a href="/treinos">
-						<Icon name="bolt" />
-						Treinos
-					</a>
-					<a href="/lab">
-						<Icon name="lab" />
-						Algorithm Lab
-					</a>
-					<a href="/configuracoes">
-						<Icon name="gear" />
-						Configurações
-					</a>
-					<form method="post" action="/api/auth/logout">
-						<button type="submit">
-							<Icon name="logout" />
-							Sair
-						</button>
-					</form>
-				</div>
 			</section>
 		</main>
 	);

@@ -1,3 +1,4 @@
+// Refresh public artwork for the new Health OS identity.
 // No authenticated documents, requests with parameters or API responses in Cache Storage.
 const cacheName = "health-os-public-v1";
 const assets = [

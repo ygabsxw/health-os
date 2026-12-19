@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { rules } from "@/engines/contracts";
 import { median } from "@/engines/daily";
 import { loadTrend } from "@/engines/load";
@@ -64,6 +64,7 @@ export function Spark({
 	large?: boolean;
 	label: string;
 }) {
+	const fillId = useId();
 	const numbers = known(values);
 	if (!numbers.length) return <span className="noSeries">Sem leituras</span>;
 	const low = Math.min(...numbers),
@@ -79,6 +80,19 @@ export function Spark({
 			viewBox="0 0 320 92"
 			preserveAspectRatio="none"
 		>
+			{large && (
+				<defs>
+					<linearGradient
+						id={fillId}
+						x2="0"
+						y2="1"
+						gradientUnits="objectBoundingBox"
+					>
+						<stop stopColor="currentColor" stopOpacity=".26" />
+						<stop offset="1" stopColor="currentColor" stopOpacity=".01" />
+					</linearGradient>
+				</defs>
+			)}
 			{large &&
 				[9, 46, 83].map((h) => (
 					<path
@@ -95,20 +109,35 @@ export function Spark({
 				return (
 					<g key={x(i)}>
 						{previous != null && (
-							<line
-								x1={x(i - 1)}
-								y1={y(previous)}
-								x2={x(i)}
-								y2={y(v)}
-								stroke="currentColor"
-								strokeWidth={large ? 1.9 : 6}
-								strokeLinecap="round"
-							/>
+							<>
+								{large && (
+									<path
+										d={`M${x(i - 1)} ${y(previous)} L${x(i)} ${y(v)} V92 H${x(i - 1)}Z`}
+										fill={`url(#${fillId})`}
+									/>
+								)}
+								<line
+									vectorEffect="non-scaling-stroke"
+									x1={x(i - 1)}
+									y1={y(previous)}
+									x2={x(i)}
+									y2={y(v)}
+									stroke="currentColor"
+									strokeWidth={large ? 1.9 : 6}
+									strokeLinecap="round"
+								/>{" "}
+							</>
 						)}
 						<circle
 							cx={x(i)}
 							cy={y(v)}
-							r={large ? (values.length > 30 ? 1.5 : 3) : 4}
+							r={
+								large
+									? previous == null || i === values.length - 1
+										? 2.4
+										: 1
+									: 4
+							}
 							fill="currentColor"
 						/>
 					</g>
