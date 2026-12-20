@@ -14,6 +14,23 @@ import {
 type Strength = Extract<Workout, { kind: "strength" }>;
 type Row = { id: string; values: Record<string, string>; done: boolean };
 type Block = { id: string; name: string; sets: Row[] };
+const PICKER_GROUPS: Array<{ label: string; keys: string[] }> = [
+	{ label: "Todos", keys: [] },
+	{ label: "Peito", keys: ["chest"] },
+	{ label: "Costas", keys: ["back", "lats", "traps", "lumbar"] },
+	{
+		label: "Ombros",
+		keys: ["shoulders", "frontDelts", "sideDelts", "rearDelts"],
+	},
+	{ label: "Bíceps", keys: ["biceps"] },
+	{ label: "Tríceps", keys: ["triceps"] },
+	{ label: "Quadríceps", keys: ["quads"] },
+	{ label: "Posteriores", keys: ["hamstrings"] },
+	{ label: "Glúteos", keys: ["glutes", "abductors"] },
+	{ label: "Panturrilhas", keys: ["calves"] },
+	{ label: "Abdômen", keys: ["abs"] },
+	{ label: "Antebraços", keys: ["forearms", "arms", "adductors"] },
+];
 function lookup(name: string) {
 	const key = normalize(name);
 	return catalog.find(
@@ -124,6 +141,8 @@ export const SetEditor = memo(function SetEditor({
 }) {
 	const [blocks, set] = useState(() => initial(seed, draft));
 	const [search, filter] = useState("");
+	const [group, setGroup] = useState("Todos");
+	const [onlyVideo, setOnlyVideo] = useState(false);
 	const [limit, setLimit] = useState(24);
 	const [browse, show] = useState(false);
 	const count = blocks.reduce((n, b) => n + b.sets.length, 0);
@@ -170,8 +189,18 @@ export const SetEditor = memo(function SetEditor({
 		show(false);
 	}
 	const words = normalize(search).split(/\s+/).filter(Boolean);
+	const groupKeys =
+		PICKER_GROUPS.find((item) => item.label === group)?.keys ?? [];
 	const results = browse
 		? catalog.filter(([title, equipment, muscle, secondary, , alias]) => {
+				if (onlyVideo && !exerciseVideos[title]) return false;
+				if (
+					groupKeys.length > 0 &&
+					(!muscle || !groupKeys.includes(muscle)) &&
+					(!secondary || !groupKeys.includes(secondary))
+				) {
+					return false;
+				}
 				const keywords = normalize(
 					[
 						title,
@@ -476,6 +505,31 @@ export const SetEditor = memo(function SetEditor({
 							if (e.key === "Enter") e.preventDefault();
 						}}
 					/>
+					<fieldset className="pickerFilters" aria-label="Filtros do catálogo">
+						{PICKER_GROUPS.map((item) => (
+							<button
+								type="button"
+								key={item.label}
+								aria-pressed={group === item.label}
+								onClick={() => {
+									setGroup(item.label);
+									setLimit(24);
+								}}
+							>
+								{item.label}
+							</button>
+						))}
+						<button
+							type="button"
+							aria-pressed={onlyVideo}
+							onClick={() => {
+								setOnlyVideo((v) => !v);
+								setLimit(24);
+							}}
+						>
+							Só com vídeo
+						</button>
+					</fieldset>
 					<p>
 						{results.length} {results.length === 1 ? "exercício" : "exercícios"}
 					</p>

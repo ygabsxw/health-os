@@ -134,9 +134,7 @@ export function history(records: Workout[], name: string) {
 	);
 }
 export function ExerciseNames({ records }: { records: Workout[] }) {
-	const names = new Map(
-		originalCatalog.map(([name, equipment]) => [name, equipment]),
-	);
+	const names = new Map(catalog.map(([name, equipment]) => [name, equipment]));
 	for (const w of records)
 		if (w.kind === "strength")
 			for (const s of w.sets)

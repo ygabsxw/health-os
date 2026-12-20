@@ -534,9 +534,17 @@
 }
 .picker {
 	display: grid;
-	max-height: 370px;
+	max-height: 420px;
 	overflow: auto;
 	overscroll-behavior: contain;
+}
+.pickerFilters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 8px 0 4px;
+	border: 0;
+	padding: 0;
 }
 .picker button {
 	display: flex;
@@ -548,6 +556,21 @@
 	min-height: 50px;
 	border-bottom: 1px solid var(--line);
 	text-align: left;
+}
+.pickerFilters button {
+	display: inline-flex;
+	width: auto;
+	min-height: 32px;
+	padding: 4px 10px;
+	border-radius: 999px;
+	border: 1px solid var(--line);
+	background: #ffffff08;
+	font-size: 12px;
+}
+.pickerFilters button[aria-pressed="true"] {
+	background: #abaaff33;
+	border-color: #abaaff;
+	color: #fff;
 }
 .portionSteps,
 .foodMatches {
