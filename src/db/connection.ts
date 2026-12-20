@@ -46,11 +46,13 @@ export function connection(raw: string | undefined, admin = false) {
 		idleTimeoutMillis: 10000,
 	};
 }
+const verifiedRoles = new Set<string>();
 export async function run<R>(
 	pool: Pool,
 	owner: string,
 	work: (query: Query) => Promise<R>,
 	admin = false,
+	roleCacheKey?: string,
 ) {
 	z.uuid().parse(owner);
 	const client = await pool.connect();
@@ -58,15 +60,19 @@ export async function run<R>(
 		await client.query(
 			admin ? "BEGIN ISOLATION LEVEL REPEATABLE READ" : "BEGIN",
 		);
-		await client.query("SET LOCAL statement_timeout='10s'");
-		await client.query("SET LOCAL TIME ZONE 'UTC'");
-		if (!admin) {
+		await client.query(
+			"SELECT set_config('statement_timeout','10000',true), set_config('TimeZone','UTC',true), set_config('health.owner',$1,true)",
+			[owner],
+		);
+		const skipRoleCheck =
+			admin || (roleCacheKey !== undefined && verifiedRoles.has(roleCacheKey));
+		if (!skipRoleCheck) {
 			const result = await client.query(
 				"SELECT current_user='health_app' AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member=pg_roles.oid) AS safe FROM pg_roles WHERE rolname=current_user",
 			);
 			if (!result.rows[0]?.safe) throw Error("invalid_role");
+			if (roleCacheKey) verifiedRoles.add(roleCacheKey);
 		}
-		await client.query("SELECT set_config('health.owner',$1,true)", [owner]);
 		const value = await work(
 			async (sql, params) => (await client.query(sql, params)).rows,
 		);
@@ -80,19 +86,26 @@ export async function run<R>(
 	}
 }
 let pool: Pool | undefined;
+let poolKey: string | undefined;
+function activeDatabaseUrl() {
+	return process.env.HYPERDRIVE_URL || process.env.DATABASE_URL;
+}
 export const database: Database = async (owner, work) => {
+	const raw = activeDatabaseUrl();
+	const key = raw ? `${new URL(raw).host}${new URL(raw).pathname}` : undefined;
 	if (inCloudflareWorker()) {
-		const requestPool = new Pool(connection(process.env.DATABASE_URL));
+		const requestPool = new Pool(connection(raw));
 		requestPool.on("error", () => console.error("database_unavailable"));
 		try {
-			return await run(requestPool, owner, work);
+			return await run(requestPool, owner, work, false, key);
 		} finally {
 			await requestPool.end();
 		}
 	}
-	if (!pool) {
-		pool = new Pool(connection(process.env.DATABASE_URL));
+	if (!pool || poolKey !== key) {
+		pool = new Pool(connection(raw));
+		poolKey = key;
 		pool.on("error", () => console.error("database_unavailable"));
 	}
-	return run(pool, owner, work);
+	return run(pool, owner, work, false, key);
 };

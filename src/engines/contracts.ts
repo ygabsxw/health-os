@@ -177,10 +177,14 @@ export function report(
 export function shift(day: string, n: number) {
 	return new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
 }
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
 export function localDay(instant: Date, timezone: string) {
-	return new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(
-		instant,
-	);
+	let formatter = dayFormatters.get(timezone);
+	if (!formatter) {
+		formatter = new Intl.DateTimeFormat("sv-SE", { timeZone: timezone });
+		dayFormatters.set(timezone, formatter);
+	}
+	return formatter.format(instant);
 }
 export const clip = (x: number, min: number, max: number) =>
 	Math.min(max, Math.max(min, x));

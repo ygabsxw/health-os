@@ -160,9 +160,28 @@ export function load(day: Day, c: Settings) {
 	};
 }
 
-// Daily TRIMP only. A rest day is an explicit zero, a gap resets the series.
-export function loadTrend(values: (number | null)[]) {
-	const recent = values.slice(values.lastIndexOf(null) + 1) as number[];
+// Daily TRIMP only. A rest day is an explicit zero, a gap resets the series unless maxGapDays allows short gaps.
+export function loadTrend(
+	values: (number | null)[],
+	options?: { maxGapDays?: number },
+) {
+	const maxGap = Math.max(0, Math.trunc(options?.maxGapDays ?? 0));
+	let recent: number[];
+	if (maxGap === 0) {
+		recent = values.slice(values.lastIndexOf(null) + 1) as number[];
+	} else {
+		let cut = 0;
+		let run = 0;
+		for (let i = 0; i < values.length; i++) {
+			if (values[i] === null) {
+				run++;
+				if (run > maxGap) cut = i + 1;
+			} else {
+				run = 0;
+			}
+		}
+		recent = values.slice(cut).map((v) => v ?? 0);
+	}
 	const ewma = (days: number) => {
 		if (recent.length < days) return null;
 		const seed = recent.slice(0, days).reduce((a, b) => a + b, 0) / days;

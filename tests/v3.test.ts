@@ -221,7 +221,7 @@ test("V3 sleep overlay, local dates, ownership, planner, revision replay and enc
 		).toMatchObject([{ retroactive: true, version: "3.0.0" }]);
 		const key = randomBytes(32),
 			bytes = await db(owner, (q) => backup(q, owner, key));
-		expect(decrypt(bytes, key, owner).version).toBe(12);
+		expect(decrypt(bytes, key, owner).version).toBe(13);
 		await connect(other, true)(owner, (q) => restore(q, owner, key, bytes));
 		const copy = await connect(other)(owner, (q) => backup(q, owner, key));
 		expect(decrypt(copy, key, owner)).toEqual(decrypt(bytes, key, owner));

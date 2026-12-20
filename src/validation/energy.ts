@@ -126,7 +126,7 @@ export function energyTelemetry(records: GarminRaw[]) {
 						bounded(data.restingHeartRate, 1, 300) ?? result.resting;
 					break;
 				case "hrv":
-					result.morning = Date.parse(row.created);
+					result.morning ??= Date.parse(row.created);
 					break;
 				case "sleep": {
 					const start = utc(data.sleepStartTimestampGMT),
@@ -139,6 +139,7 @@ export function energyTelemetry(records: GarminRaw[]) {
 						end - start <= 86400000 &&
 						seconds !== null
 					) {
+						result.morning = end;
 						result.events.push({
 							start,
 							end,

@@ -63,7 +63,8 @@ function Graph({
 	const all = sources
 		.flatMap((s) => data[s].points.map((p) => ({ p, s })))
 		.sort((a, b) => Date.parse(a.p.at) - Date.parse(b.p.at));
-	const index = cursor ?? all.findLastIndex((r) => r.s === source);
+	const lastSourceIdx = all.findLastIndex((r) => r.s === source);
+	const index = cursor ?? Math.max(0, lastSourceIdx);
 	const current = all[index];
 	const hint = current?.p;
 	const near = (xx: number, yy: number) => {

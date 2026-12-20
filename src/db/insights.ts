@@ -1,4 +1,4 @@
-import { defaults, localDay } from "../engines/contracts.ts";
+import { defaults, localDay, type Selection } from "../engines/contracts.ts";
 import { sumPortions } from "../engines/nutrition.ts";
 import { HttpError } from "../server/security.ts";
 import type {
@@ -42,12 +42,17 @@ export async function reportDays(
 	to: string,
 	now: Date,
 	zone: string,
+	precomputed?: {
+		computed?: Awaited<ReturnType<typeof compute>>;
+		models?: Selection;
+	},
 ) {
 	const [schema] =
 		await q(`SELECT to_regclass('health.diary_entries') IS NOT NULL AS diary,
   to_regclass('health.nutrition_history') IS NOT NULL AS nutrition,
   to_regclass('health.workouts') IS NOT NULL AS workouts,
   to_regclass('health.body_measurements') IS NOT NULL AS measurements,
+  to_regclass('health.body_measurement_tombstones') IS NOT NULL AS measurement_tombstones,
  to_regclass('health.energy_runs') IS NOT NULL AS energy,
  to_regclass('health.journal_revisions') IS NOT NULL AS journal,
  to_regclass('health.training_history') IS NOT NULL AS training`);
@@ -77,11 +82,14 @@ export async function reportDays(
 		? `LEFT JOIN LATERAL (SELECT body FROM health.training_history
  WHERE owner_id=w.owner_id AND category='edit' AND entity=w.id::text ORDER BY id DESC LIMIT 1) e ON true`
 		: "";
+	const deletedFilter = schema?.training
+		? `AND NOT EXISTS (SELECT 1 FROM health.training_history d WHERE d.owner_id=w.owner_id AND d.category='delete' AND d.entity=w.id::text AND coalesce((d.body->>'deleted')::boolean,false))`
+		: "";
 	const details = schema?.training ? "coalesce(e.body,w.details)" : "w.details";
 	const workouts = schema?.workouts
 		? await q<{ body: Workout }>(
 				`
- SELECT body FROM (SELECT ${details} AS body FROM health.workouts w ${edited}) sessions
+ SELECT body FROM (SELECT ${details} AS body FROM health.workouts w ${edited} WHERE true ${deletedFilter}) sessions
  WHERE ((body->>'startedAt')::timestamptz AT TIME ZONE $3)::date BETWEEN $1 AND $2
  AND (body->>'startedAt')::timestamptz + (body->>'minutes')::int * interval '1 min' <= $4`,
 				[from, to, zone, now],
@@ -103,24 +111,30 @@ export async function reportDays(
 			best.set(key, Math.max(best.get(key) ?? 0, row.kg));
 		}
 	}
-	const { models } = await selection(q);
-	const { results, checkins, mornings } = await compute(
-		q,
-		owner,
-		from,
-		to,
-		now.toISOString(),
-		zone,
-		defaults,
-		true,
-		true,
-	);
+	const models = precomputed?.models ?? (await selection(q)).models;
+	const { results, checkins, mornings } =
+		precomputed?.computed ??
+		(await compute(
+			q,
+			owner,
+			from,
+			to,
+			now.toISOString(),
+			zone,
+			defaults,
+			true,
+			true,
+		));
 	const measurements = schema?.measurements
 		? await q<{
 				day: string;
 				body: { weightKg?: number; waistCm?: number; bodyFatPct?: number };
 			}>(
-				"SELECT measured_at::text AS day,body FROM health.body_measurements WHERE measured_at BETWEEN $1 AND $2 ORDER BY created_at DESC",
+				`SELECT m.measured_at::text AS day,m.body
+ FROM health.body_measurements m
+ WHERE m.measured_at BETWEEN $1 AND $2
+ ${schema?.measurement_tombstones ? "AND NOT EXISTS (SELECT 1 FROM health.body_measurement_tombstones t WHERE t.owner_id=m.owner_id AND t.measurement_id=m.id)" : ""}
+ ORDER BY m.created_at DESC`,
 				[from, to],
 			)
 		: [];

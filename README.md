@@ -1,27 +1,31 @@
-# Health OS — pacote de implementação
+# Health OS
 
-Base privada em Next.js e PostgreSQL. Fases 1 a 3 testadas localmente com dados sintéticos. A validação da conta Neon segue pendente. Mantenha o repositório privado.
+Painel privado de saúde, sono, carga cardiovascular, treinos, nutrição, energia e coaching com IA. Implantado em **Cloudflare Workers** (`vinext`) com **Neon PostgreSQL (RLS + append-only)** e **Neon Auth**.
 
-O Health OS é um projeto pessoal, com acesso exclusivo do titular. A experiência é pensada para que qualquer pessoa consiga entender e usar o site.
+## Navegação principal (5 hubs)
 
-## Aplicação
+- **Hoje (`/`)**: resumo diário, recuperação, strain, drill-down de sono (com qualidade composta 50/25/15/10), energia/bateria e briefing diário da IA.
+- **Treinos (`/treinos`)**: registro com cronômetro isolado, fichas (criar/duplicar/editar/excluir), catálogo local com **939 exercícios** normalizados (lazy-loaded), mapa muscular interativo e acessível por teclado, calendário e reconciliação FIT/GPX/Apple Saúde.
+- **Nutrição (`/nutricao`)**: base brasileira **TACO/TBCA** (121 alimentos com medidas caseiras e apelidos), entrada rápida por voz, código de barras (com câmera `BarcodeDetector` + Open Food Facts) e foto, além de **TDEE adaptativo**.
+- **Diário (`/journal`)**: check-ins, hábitos diários, notas e comparação de impacto.
+- **Insights (`/insights`)**: tendências, associações e **AI Coach** persistente multi-turn com SSE e cadeia de fallback entre provedores (`gemini`, `groq`, `openrouter`, `qwen`, `ollama`).
+- **Configurações (`/configuracoes`)**: perfil, metas, composição corporal (com exclusão append-only), fontes Garmin/Apple Saúde, exportação segura (JSON/CSV) e atalhos para **Algorithm Lab (`/lab`)** e **Calibração (`/lab/calibracao`)**.
 
-Siga o [guia da fase 1](docs/PHASE1.md) para ambiente, banco, login, ingestão e recuperação. Em checkout novo, com Node 24.12+ e npm, execute uma vez `npm ci --ignore-scripts --no-fund` e `npm run setup`. Depois use `npm run build && npm start` e abra [localhost](http://localhost:3000). Conexões externas desligadas por padrão. Nunca compartilhe `.env.local` ou a pasta `.private`.
+## Segurança e Privacidade
 
-## Painel privado e PWA
+- **Append-only + RLS (`health_app`)**: nenhuma permissão `DELETE`/`UPDATE` para a role de aplicação; exclusões usam tombstones auditáveis.
+- **Zero-egress por padrão na IA**: provedores externos só são chamados após consentimento explícito; Gemini gratuito é bloqueado; chamadas HTTP externas ficam desacopladas de transações Postgres.
+- **CSP estrito + `Permissions-Policy`**: sem estilos inline em produção; câmera e microfone liberados apenas para a própria origem.
+- **Backup criptografado**: `scripts/backup.ts` (AES-256-GCM, v13 / 21 tabelas).
 
-Após o login, abra **Hoje**, **Sono**, **Check-in**, **Histórico** e **Fontes**. O [guia da fase 3](docs/PHASE3.md) descreve a demonstração, a persistência do diário e a instalação no iPhone. Com dados remotos bloqueados o check-in fica na memória da página.
+## Comandos locais
 
-## Treinos
-
-Abra **Treinos** para registrar musculação e Jiu-Jitsu, reutilizar templates, consultar recordes e reconciliar atividades do Garmin e Apple Saúde. [Guia da fase 4](docs/PHASE4.md).
-
-## Algorithm Lab
-
-Após entrar, abra [o Lab](http://localhost:3000/lab) para comparar Recovery, sono e carga. O [guia da fase 2](docs/PHASE2.md) explica a simulação local, a migração incremental e o histórico.
-
-## Fase 0
-
-Veja o [estado do projeto](docs/STATUS.md), o [roteiro de testes](docs/PHASE0.md), a [matriz de capacidades](docs/CAPABILITIES.md) e o [ADR de infraestrutura](docs/ADR-0001.md). Os testes usam dados sintéticos. Não salve dados pessoais, chaves ou exportações no repositório.
-
-O PDF original e as decisões posteriores foram consolidados nos documentos. As fórmulas são hipóteses iniciais para uso pessoal, não modelos clínicos validados. APIs, licenças e planos gratuitos precisam ser verificados no momento da implementação.
+```sh
+npm run dev          # Next.js local (127.0.0.1)
+npm run dev:vinext   # Vite/Vinext local (porta 3001)
+npm run lint         # Biome check
+npm test             # Vitest (inclui PGlite com RLS)
+npm run typecheck    # next typegen + tsc --noEmit
+npm run build        # Next build + privacy check
+npm run build:vinext # Vinext/Cloudflare build + privacy check (dist/)
+```

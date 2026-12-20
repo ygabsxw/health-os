@@ -36,12 +36,31 @@ const scales = {
 	load: ["#73d5ca", "#79a4ff", "#b48af4", "#f485bb"],
 };
 type Row = ReturnType<typeof muscleRows>[number];
-export function shade(row: Row, load: boolean) {
+const rollups: Partial<Record<Region, Region[]>> = {
+	shoulders: ["frontDelts", "sideDelts", "rearDelts"],
+	back: ["lats", "traps", "lumbar"],
+	arms: ["biceps", "triceps", "forearms"],
+};
+export function shadeTone(row: Row, load: boolean): number {
 	const n = load ? row.week.sets : row.score;
-	if (n === null || !row.recent.count) return "#475c60";
-	return scales[load ? "load" : "ready"][
-		(load ? [3, 7, 12] : [40, 65, 85]).filter((x) => n >= x).length
-	];
+	if (n === null || !row.recent.count) return 4;
+	return (load ? [3, 7, 12] : [40, 65, 85]).filter((x) => n >= x).length;
+}
+export function shade(row: Row, load: boolean) {
+	const tone = shadeTone(row, load);
+	if (tone === 4) return "#475c60";
+	return scales[load ? "load" : "ready"][tone];
+}
+function displayRow(rows: Row[], key: Region): Row | undefined {
+	const direct = rows.find((r) => r.key === key);
+	const parents = (Object.entries(rollups) as [Region, Region[]][])
+		.filter(([, children]) => children.includes(key))
+		.map(([parent]) => rows.find((r) => r.key === parent))
+		.filter((r): r is Row => Boolean(r && r.recent.count > 0));
+	if (!parents.length) return direct;
+	if (!direct) return parents[0];
+	if (direct.recent.count > 0) return direct;
+	return parents.sort((a, b) => (a.score ?? 101) - (b.score ?? 101))[0];
 }
 export function Anatomy({
 	rows,
@@ -54,13 +73,17 @@ export function Anatomy({
 	onPick: (k: Region) => void;
 	load: boolean;
 }) {
-	const colors = scales[load ? "load" : "ready"];
+	const mode = load ? "load" : "ready";
 	return (
 		<div>
 			<div className="anatomy">
 				{[front, back].map((parts) => (
 					<figure key={parts === front ? "front" : "back"}>
-						<svg viewBox="0 0 160 330" aria-hidden="true">
+						<svg
+							viewBox="0 0 160 330"
+							role="img"
+							aria-label={`Mapa muscular ${parts === front ? "anterior" : "posterior"}`}
+						>
 							<ellipse cx="80" cy="21" rx="15" ry="19" fill="#344a50" />
 							{[false, true].map((mirror) => (
 								<g
@@ -74,18 +97,31 @@ export function Anatomy({
 										d="M80 29H71L67 43L42 51Q27 55 28 78L22 108L7 150L2 170L10 175L18 154L34 110L46 82L53 119L45 155L51 232L54 305L43 320L44 325L65 323L66 302L69 233L79 167H80Z"
 									/>
 									{[...parts, ...shared].map(([key, d]) => {
-										const row = rows.find((r) => r.key === key);
+										const row = displayRow(rows, key);
 										if (!row) return null;
+										const own = rows.find((r) => r.key === key);
+										const label = own?.name ?? row.name;
 										return (
+											// biome-ignore lint/a11y/useSemanticElements: SVG path cannot be a native button element
 											<path
 												key={d}
 												d={d}
 												fill={shade(row, load)}
 												stroke={key === selected ? "white" : "#162d31"}
 												strokeWidth={key === selected ? 2 : 1.2}
+												role="button"
+												tabIndex={mirror ? -1 : 0}
+												aria-label={label}
+												aria-pressed={key === selected}
 												onPointerUp={() => onPick(key)}
+												onKeyDown={(e) => {
+													if (e.key === "Enter" || e.key === " ") {
+														e.preventDefault();
+														onPick(key);
+													}
+												}}
 											>
-												<title>{row.name}</title>
+												<title>{label}</title>
 											</path>
 										);
 									})}
@@ -106,7 +142,7 @@ export function Anatomy({
 					"Sem base",
 				].map((label, i) => (
 					<span key={label}>
-						<i style={{ backgroundColor: colors[i] ?? "#475c60" }} />
+						<i className={`swatch swatch-${mode}-${i}`} />
 						{label}
 					</span>
 				))}

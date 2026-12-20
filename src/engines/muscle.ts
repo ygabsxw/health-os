@@ -29,7 +29,12 @@ type Stimulus = {
 	side?: string;
 	rir?: number;
 };
-export function muscleEvents(items: Workout[], asOf: number) {
+export const RIR_WEIGHTS = [1.5, 1.3, 1.1, 1] as const;
+export function muscleEvents(
+	items: Workout[],
+	asOf: number,
+	options?: { includeJiu?: boolean },
+) {
 	const events: Stimulus[] = [];
 	const sessions = [...new Map(items.map((w) => [w.id, w])).values()]
 		.map((w) => ({
@@ -42,6 +47,29 @@ export function muscleEvents(items: Workout[], asOf: number) {
 	const references = new Map<string, number>();
 	const pending: { end: number; volumes: Map<string, number> }[] = [];
 	for (const { w, start, end } of sessions) {
+		if (w.kind === "jiu") {
+			if (options?.includeJiu && w.regions?.length) {
+				const effort = w.rpe !== undefined ? Math.max(0.4, w.rpe / 7) : 0.7;
+				const sets = Math.min(4, Math.max(0.5, (w.minutes / 60) * 1.5));
+				for (const region of new Set(w.regions)) {
+					events.push({
+						id: w.id,
+						at: end,
+						exercise: `Jiu-Jitsu (${w.gear === "gi" ? "Gi" : "No-Gi"})`,
+						region,
+						direct: false,
+						sets,
+						weighted: sets * effort,
+						volume: 0,
+						ratio: null,
+						kg: 0,
+						reps: 0,
+						rir: undefined,
+					});
+				}
+			}
+			continue;
+		}
 		if (w.kind !== "strength") continue;
 		for (let i = pending.length - 1; i >= 0; i--) {
 			const earlier = pending[i];
@@ -57,8 +85,7 @@ export function muscleEvents(items: Workout[], asOf: number) {
 			const volume = s.kg * s.reps;
 			volumes.set(key, (volumes.get(key) ?? 0) + volume);
 			const ref = references.get(key);
-			const weight =
-				s.rir === undefined ? 1 : ([1.5, 1.3, 1.1, 1][s.rir] ?? 0.7);
+			const weight = s.rir === undefined ? 1 : (RIR_WEIGHTS[s.rir] ?? 0.7);
 			for (const [region, sets, direct] of [
 				[s.muscle, s.coefficient ?? 1, true],
 				[

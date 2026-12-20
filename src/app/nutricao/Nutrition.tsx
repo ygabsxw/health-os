@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { publicFoods } from "@/data/foods";
 import { shift } from "@/engines/contracts";
 import {
+	type AdaptiveTdeeResult,
 	allNutrients,
+	estimateAdaptiveTdee,
 	nutrientKeys,
 	nutrientUnit,
 	recipePortions,
@@ -26,6 +28,53 @@ import {
 import { Habits } from "./Habits";
 import { MultimodalIntake } from "./MultimodalIntake";
 import { Portions } from "./Portions";
+
+function AdaptiveTdeeCard({ today }: { today: string }) {
+	const [tdee, setTdee] = useState<AdaptiveTdeeResult | null>(null);
+	useEffect(() => {
+		const controller = new AbortController();
+		const from = shift(today, -29);
+		fetch(`/api/insights?from=${from}&to=${today}`, {
+			cache: "no-store",
+			signal: controller.signal,
+		})
+			.then(async (res) => {
+				if (!res.ok) return;
+				const data = (await res.json()) as {
+					records?: Array<{
+						day: string;
+						calories: number | null;
+						incompleteCalories: boolean;
+						weightKg: number | null;
+					}>;
+				};
+				if (controller.signal.aborted || !data.records) return;
+				setTdee(
+					estimateAdaptiveTdee(
+						data.records.map((r) => ({
+							day: r.day,
+							calories: !r.incompleteCalories ? r.calories : null,
+							weightKg: r.weightKg,
+						})),
+					),
+				);
+			})
+			.catch(() => {});
+		return () => controller.abort();
+	}, [today]);
+	if (!tdee) return null;
+	return (
+		<section className="nutrition-card" aria-label="Gasto energético estimado">
+			<h3>TDEE adaptativo (últimos 30 dias)</h3>
+			<p>
+				<strong>{tdee.tdeeKcal} kcal/dia</strong> ({tdee.confidence}) · média
+				ingerida {tdee.avgCalories} kcal/dia ({tdee.calorieDays} dias) ·
+				variação de peso {tdee.weightDeltaKg >= 0 ? "+" : ""}
+				{tdee.weightDeltaKg} kg em {tdee.spanDays} dias.
+			</p>
+		</section>
+	);
+}
 
 const format = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const ref = (id: string, revision: number) => `${id}:${revision}`;
@@ -785,6 +834,7 @@ export function Nutrition({
 									</p>
 								)}
 							</section>
+							<AdaptiveTdeeCard today={day} />
 							<details>
 								<summary>Últimos 7 dias · copiar refeição</summary>
 								{Array.from({ length: 7 }, (_, i) => shift(day, -i)).map(
@@ -955,8 +1005,14 @@ export function Nutrition({
 									seed={seed?.items}
 								/>
 								<div className="actions">
-									{editingMeal && (
-										<button type="button" onClick={() => openMeal(null)}>
+									{(editingMeal || editingRecipe) && (
+										<button
+											type="button"
+											onClick={() => {
+												if (editingMeal) openMeal(null);
+												else setEditingRecipe(null);
+											}}
+										>
 											Cancelar edição
 										</button>
 									)}

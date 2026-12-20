@@ -173,6 +173,12 @@ export function Night({ row, zone }: { row: Daily; zone: string }) {
 					<p>
 						Meta {duration(s.target)} · {s.score.confidence}
 					</p>
+					{s.quality !== null && (
+						<p>
+							Qualidade composta: <strong>{s.quality}/100</strong> (duração,
+							eficiência, estágios e regularidade)
+						</p>
+					)}
 					{s.score.reasons.map((reason) => (
 						<p key={reason}>{reason}</p>
 					))}

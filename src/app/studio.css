@@ -831,3 +831,154 @@
 	font-variant-numeric: tabular-nums;
 	margin-left: 3px;
 }
+
+/* CSP-safe utility & state classes */
+.appBoundary {
+	min-height: 60svh;
+	max-width: 560px;
+	margin: 12vh auto;
+	padding: 28px;
+	display: grid;
+	gap: 14px;
+	align-content: center;
+}
+.boundaryActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	align-items: center;
+}
+.skeletonBar {
+	height: 22px;
+	border-radius: 10px;
+	background: linear-gradient(90deg, #1b2232 25%, #263047 50%, #1b2232 75%);
+	background-size: 200% 100%;
+	animation: healthShimmer 1.4s ease infinite;
+}
+.skeletonTitle {
+	height: 36px;
+	width: 55%;
+}
+.skeletonShort {
+	width: 72%;
+}
+@keyframes healthShimmer {
+	0% {
+		background-position: 200% 0;
+	}
+	100% {
+		background-position: -200% 0;
+	}
+}
+.text-link {
+	color: var(--iris, #a79fff);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.water-progress {
+	width: 100%;
+}
+.body-chart-wrap {
+	max-width: 660px;
+	color: var(--accent, #46ba97);
+}
+.cal-start-1 {
+	grid-column-start: 1;
+}
+.cal-start-2 {
+	grid-column-start: 2;
+}
+.cal-start-3 {
+	grid-column-start: 3;
+}
+.cal-start-4 {
+	grid-column-start: 4;
+}
+.cal-start-5 {
+	grid-column-start: 5;
+}
+.cal-start-6 {
+	grid-column-start: 6;
+}
+.cal-start-7 {
+	grid-column-start: 7;
+}
+.swatch-ready-0 {
+	background-color: #fd8078;
+}
+.swatch-ready-1 {
+	background-color: #f8bb65;
+}
+.swatch-ready-2 {
+	background-color: #7ccbe5;
+}
+.swatch-ready-3 {
+	background-color: #6ce1b9;
+}
+.swatch-ready-4,
+.swatch-load-4 {
+	background-color: #475c60;
+}
+.swatch-load-0 {
+	background-color: #73d5ca;
+}
+.swatch-load-1 {
+	background-color: #79a4ff;
+}
+.swatch-load-2 {
+	background-color: #b48af4;
+}
+.swatch-load-3 {
+	background-color: #f485bb;
+}
+.muscle-tone-muted {
+	color: var(--muted);
+}
+.muscle-tone-ready-0 {
+	color: #fd8078;
+}
+.muscle-tone-ready-1 {
+	color: #f8bb65;
+}
+.muscle-tone-ready-2 {
+	color: #7ccbe5;
+}
+.muscle-tone-ready-3 {
+	color: #6ce1b9;
+}
+.muscle-tone-ready-4,
+.muscle-tone-load-4 {
+	color: #475c60;
+}
+.muscle-tone-load-0 {
+	color: #73d5ca;
+}
+.muscle-tone-load-1 {
+	color: #79a4ff;
+}
+.muscle-tone-load-2 {
+	color: #b48af4;
+}
+.muscle-tone-load-3 {
+	color: #f485bb;
+}
+body .lab .workspace button.primary:enabled:hover {
+	filter: brightness(1.06);
+}
+.confirmDialog {
+	background: #141925;
+	color: #f4f6fb;
+	border: 1px solid #ffffff24;
+	border-radius: 16px;
+	padding: 20px;
+	max-width: 380px;
+}
+.confirmDialog::backdrop {
+	background: #0009;
+}
+.confirmActions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 10px;
+	margin-top: 16px;
+}

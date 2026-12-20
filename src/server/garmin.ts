@@ -252,7 +252,7 @@ export async function syncGarminBatch(
 	const endpoints = options.endpoints?.length
 		? options.endpoints
 		: GARMIN_AUTO_ENDPOINTS;
-	const maxDays = endpoints.length >= 6 ? 5 : 7;
+	const maxDays = endpoints.length >= 6 ? 3 : 5;
 	const days = Math.min(
 		maxDays,
 		30 - offset,
@@ -272,6 +272,11 @@ export async function syncGarminBatch(
 	const job: Job = { id: requestId, scope: "garmin", owner, batchId, digest };
 
 	const existingFitIds = await db(owner, async (q) => {
+		const [lock] = await q<{ locked: boolean }>(
+			"SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked",
+			[`${owner}garmin:batch`],
+		);
+		if (!lock?.locked) throw new HttpError(409);
 		if (await hasCooldown(q)) throw new HttpError(429);
 		const rows = await q<{ id: string }>(
 			"SELECT external_id AS id FROM health.raw_records WHERE source='garmin' AND kind='activity_hr' ORDER BY created_at DESC LIMIT 300",
@@ -413,7 +418,7 @@ export async function syncGarminBatch(
 		}
 		const maxFits = Math.max(
 			0,
-			Math.min(5, 44 - (1 + dayList.length * endpoints.length)),
+			Math.min(3, 40 - (1 + dayList.length * endpoints.length)),
 		);
 		for (const candidate of fitCandidates.slice(0, maxFits)) {
 			try {

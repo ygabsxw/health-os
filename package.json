@@ -6,11 +6,10 @@
     "node": ">=24.12"
   },
   "scripts": {
-    "lint": "biome check scripts tests src e2e *.ts *.mjs",
+    "lint": "biome check scripts tests src e2e *.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "build": "NEXT_TELEMETRY_DISABLED=1 next build --webpack",
     "test": "vitest run --dir tests",
-    "poc": "node scripts/poc/cli.ts",
     "dev": "NEXT_TELEMETRY_DISABLED=1 next dev -H 127.0.0.1",
     "start": "NEXT_TELEMETRY_DISABLED=1 next start -H 127.0.0.1",
     "e2e": "playwright test",
@@ -23,7 +22,7 @@
     "predev": "npm run privacy",
     "prestart": "npm run privacy",
     "dev:vinext": "vite dev --port 3001",
-    "build:vinext": "vite build",
+    "build:vinext": "vite build && npm run privacy -- --bundle",
     "start:vinext": "vite preview",
     "deploy:vinext": "vinext-cloudflare deploy"
   },
@@ -32,21 +31,16 @@
     "@cloudflare/vite-plugin": "^2.1.1",
     "@electric-sql/pglite": "0.6.3",
     "@playwright/test": "1.66.0",
-    "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@types/yauzl": "3.4.0",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitejs/plugin-rsc": "^0.5.41",
     "cf": "^1.1.0",
-    "saxes": "6.0.0",
-    "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "vite": "8.4.4",
-    "vitest": "5.1.2",
-    "yauzl": "3.4.0"
+    "vitest": "5.1.2"
   },
   "dependencies": {
     "@garmin/fitsdk": "21.223.0",
@@ -57,6 +51,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-server-dom-webpack": "^19.3.1",
+    "saxes": "6.0.0",
     "server-only": "0.0.1",
     "vinext": "^1.4.9",
     "zod": "4.6.7"

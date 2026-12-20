@@ -29,9 +29,7 @@ export async function sessionOwner() {
 	const auth = authClient();
 	if (!auth || !(await cookies()).has("__Secure-neon-auth.session_token"))
 		return null;
-	const { data, error } = await auth.getSession({
-		query: { disableCookieCache: "true" },
-	});
+	const { data, error } = await auth.getSession();
 	if (error) return null;
 	return authorize(data, process.env.HEALTH_OWNER_ID);
 }

@@ -23,13 +23,12 @@ export function evaluateEnergy(
 	const days = observations
 		.filter((item) => item.day < asOf)
 		.sort((a, b) => a.day.localeCompare(b.day));
-	const byDay = new Map(days.map((item) => [item.day, item]));
-	const pairs = days.flatMap((item) => {
-		const target = byDay.get(shift(item.day, 1));
-		return item.sleep !== null && target && target.energy !== null
-			? [{ day: target.day, x: item.sleep / 60, y: target.energy }]
-			: [];
-	});
+	// Sleep `day` is already the wake-up date, so pair same-day sleep with morning energy (lag = 0).
+	const pairs = days.flatMap((item) =>
+		item.sleep !== null && item.energy !== null
+			? [{ day: item.day, x: item.sleep / 60, y: item.energy }]
+			: [],
+	);
 	// Hold out the final 30 calendar days, independent of observation coverage.
 	const cutoff = shift(asOf, -30);
 	const fit = pairs.filter((p) => p.day < cutoff);

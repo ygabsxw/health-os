@@ -14,7 +14,7 @@ export function Experiments({
 }: {
 	experiment: Experiment | null;
 	today: string;
-	update: (experiment: Experiment) => void;
+	update: (experiment: Experiment | null) => void;
 }) {
 	const [status, setStatus] = useState("");
 	if (!experiment)
@@ -242,6 +242,17 @@ export function Experiments({
 					{evaluation.range.max.toFixed(2)} pontos.
 				</p>
 			)}
+			<div className="actions">
+				<button
+					type="button"
+					onClick={() => {
+						update(null);
+						setStatus("Experimento reiniciado.");
+					}}
+				>
+					Reiniciar experimento
+				</button>
+			</div>
 		</section>
 	);
 }

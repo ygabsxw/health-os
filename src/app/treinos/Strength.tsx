@@ -1,5 +1,4 @@
-import { useState } from "react";
-import exerciseLibrary from "@/data/exercise-library.json";
+import { useEffect, useMemo, useState } from "react";
 import { localDay } from "@/engines/contracts";
 import { day, muscleRows, type Region } from "@/engines/muscle";
 import { muscles } from "@/engines/training";
@@ -8,6 +7,15 @@ import { importKey, matches, type TrainingExtras } from "@/validation/training";
 import { totals, type Workout } from "@/validation/workouts";
 
 type CatalogEntry = [string, string, Region?, Region?, string?, string?];
+type LibraryJsonItem = {
+	name: string;
+	description: string;
+	alias?: string;
+	muscle?: string;
+	secondary?: string;
+	photo?: string;
+	video?: string;
+};
 const originalCatalog: CatalogEntry[] = [
 	[
 		"Supino",
@@ -102,24 +110,56 @@ function isRegion(value: string | undefined): value is Region {
 	return value !== undefined && Object.hasOwn(muscles, value);
 }
 
-export const catalog: CatalogEntry[] = [
-	...originalCatalog,
-	...exerciseLibrary.map<CatalogEntry>((entry) => [
-		entry.name,
-		entry.description,
-		isRegion(entry.muscle) ? entry.muscle : undefined,
-		isRegion(entry.secondary) ? entry.secondary : undefined,
-		undefined,
-		entry.alias,
-	]),
-];
+export const catalog: CatalogEntry[] = [...originalCatalog];
 const originalPhotoIds = new Set(Object.values(frames));
-for (const entry of exerciseLibrary) {
-	if (entry.photo)
-		frames[entry.name] = originalPhotoIds.has(entry.photo)
-			? entry.photo
-			: `library/${entry.photo}`;
-	if (entry.video) exerciseVideos[entry.name] = entry.video;
+let libraryPromise: Promise<void> | null = null;
+const libraryListeners = new Set<() => void>();
+
+export function ensureExerciseLibrary(): Promise<void> {
+	if (typeof window === "undefined") return Promise.resolve();
+	if (!libraryPromise) {
+		libraryPromise = fetch("/data/exercise-library.json")
+			.then((res) => (res.ok ? (res.json() as Promise<LibraryJsonItem[]>) : []))
+			.then((entries) => {
+				const existingNames = new Set(catalog.map((c) => c[0]));
+				for (const entry of entries) {
+					if (!existingNames.has(entry.name)) {
+						existingNames.add(entry.name);
+						catalog.push([
+							entry.name,
+							entry.description,
+							isRegion(entry.muscle) ? entry.muscle : undefined,
+							isRegion(entry.secondary) ? entry.secondary : undefined,
+							undefined,
+							entry.alias,
+						]);
+					}
+					if (entry.photo)
+						frames[entry.name] = originalPhotoIds.has(entry.photo)
+							? entry.photo
+							: `library/${entry.photo}`;
+					if (entry.video) exerciseVideos[entry.name] = entry.video;
+				}
+				for (const notify of libraryListeners) notify();
+			})
+			.catch(() => {
+				libraryPromise = null;
+			});
+	}
+	return libraryPromise;
+}
+
+export function useExerciseCatalogVersion() {
+	const [version, setVersion] = useState(0);
+	useEffect(() => {
+		const notify = () => setVersion((v) => v + 1);
+		libraryListeners.add(notify);
+		void ensureExerciseLibrary();
+		return () => {
+			libraryListeners.delete(notify);
+		};
+	}, []);
+	return version;
 }
 
 export const normalize = (s: string) =>
@@ -134,14 +174,27 @@ export function history(records: Workout[], name: string) {
 	);
 }
 export function ExerciseNames({ records }: { records: Workout[] }) {
-	const names = new Map(catalog.map(([name, equipment]) => [name, equipment]));
-	for (const w of records)
-		if (w.kind === "strength")
-			for (const s of w.sets)
-				if (!names.has(s.exercise)) names.set(s.exercise, "Meu exercício");
+	const catalogVersion = useExerciseCatalogVersion();
+	const entries = useMemo(() => {
+		void catalogVersion;
+		const names = new Map(
+			originalCatalog.map(([name, alias]) => [name, alias]),
+		);
+		for (const w of records)
+			if (w.kind === "strength")
+				for (const s of w.sets)
+					if (!names.has(s.exercise)) names.set(s.exercise, "Meu exercício");
+		for (const [name, alias] of catalog.slice(
+			originalCatalog.length,
+			originalCatalog.length + 120,
+		)) {
+			if (!names.has(name)) names.set(name, alias);
+		}
+		return [...names];
+	}, [records, catalogVersion]);
 	return (
 		<datalist id="exercise-names">
-			{[...names].map(([name, alias]) => (
+			{entries.map(([name, alias]) => (
 				<option key={name} value={name}>
 					{alias}
 				</option>

@@ -1,7 +1,36 @@
-@import "tailwindcss" source(none);
-@source "./";
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
 :root {
 	color-scheme: dark;
+}
+.relative {
+	position: relative;
+}
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+img,
+svg,
+video {
+	display: block;
+	max-width: 100%;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+dl,
+dd {
+	margin: 0;
 }
 body {
 	margin: 0;

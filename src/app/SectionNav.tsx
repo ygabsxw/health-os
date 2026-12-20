@@ -1,19 +1,18 @@
 "use client";
+import Link from "next/link";
 import { useRef } from "react";
 import { Brand } from "./Brand";
 import { Icon } from "./dashboard/ui";
 
-const routes = [
+const primaryRoutes = [
 	["/", "today", "Hoje"],
-	["/?view=sleep", "sleep", "Sono"],
 	["/treinos", "lift", "Treinos"],
 	["/nutricao", "food", "Nutrição"],
-	["/energia", "bolt", "Energia"],
 	["/journal", "journal", "Diário"],
 	["/insights", "trend", "Insights"],
-	["/lab", "lab", "Algorithm Lab"],
-	["/configuracoes", "gear", "Configurações"],
 ] as const;
+
+const accountRoute = ["/configuracoes", "gear", "Configurações"] as const;
 
 export function SectionNav({
 	active,
@@ -25,33 +24,40 @@ export function SectionNav({
 	onView?: (view: "today" | "sleep") => void;
 }) {
 	const menu = useRef<HTMLDialogElement>(null);
-	function item([url, icon, title]: (typeof routes)[number]) {
+	function item([url, icon, title]:
+		| (typeof primaryRoutes)[number]
+		| typeof accountRoute) {
 		const contents = (
 			<>
 				<Icon name={icon} size={19} />
 				{title}
 			</>
 		);
-		const current = active === url ? "page" : undefined;
-		if (onView && (icon === "today" || icon === "sleep"))
+		const isCurrent =
+			active === url ||
+			(url === "/" && (active === "/?view=sleep" || active === "/energia")) ||
+			(url === "/configuracoes" &&
+				(active === "/lab" || active === "/lab/calibracao"));
+		const current = isCurrent ? "page" : undefined;
+		if (onView && icon === "today")
 			return (
 				<button
 					key={url}
 					type="button"
 					aria-current={current}
-					onClick={() => onView(icon)}
+					onClick={() => onView("today")}
 				>
 					{contents}
 				</button>
 			);
 		const href =
-			day && ["food", "bolt", "journal"].includes(icon)
+			day && (icon === "food" || icon === "journal")
 				? `${url}?day=${day}`
 				: url;
 		return (
-			<a key={url} href={href} aria-current={current}>
+			<Link key={url} href={href} aria-current={current}>
 				{contents}
-			</a>
+			</Link>
 		);
 	}
 	const logout = (
@@ -67,21 +73,25 @@ export function SectionNav({
 			<div className="sideMenu">
 				<Brand />
 				<span>Meu dia</span>
-				{routes.slice(0, 5).map(item)}
+				{primaryRoutes.slice(0, 3).map(item)}
 				<span>Acompanhamento</span>
-				{routes.slice(5, 8).map(item)}
+				{primaryRoutes.slice(3).map(item)}
 				<div className="sideAccount">
-					{item(routes[8])}
+					{item(accountRoute)}
 					{logout}
 				</div>
 			</div>
 			<div className="bottomMenu">
-				{routes.slice(0, 4).map(item)}
+				{primaryRoutes.slice(0, 4).map(item)}
 				<button
 					type="button"
 					aria-haspopup="dialog"
 					aria-current={
-						routes.slice(4).some(([url]) => url === active) ? "true" : undefined
+						active === "/insights" ||
+						active === "/configuracoes" ||
+						active === "/lab"
+							? "true"
+							: undefined
 					}
 					onClick={() => menu.current?.showModal()}
 				>
@@ -100,7 +110,16 @@ export function SectionNav({
 						<Icon name="close" />
 					</button>
 				</div>
-				{routes.slice(4).map(item)}
+				{item(primaryRoutes[4])}
+				{item(accountRoute)}
+				<Link href="/energia">
+					<Icon name="bolt" size={19} />
+					Energia
+				</Link>
+				<Link href="/lab">
+					<Icon name="lab" size={19} />
+					Avançado (Lab)
+				</Link>
 				{logout}
 			</dialog>
 		</nav>

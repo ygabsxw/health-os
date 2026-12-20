@@ -96,6 +96,8 @@ export async function trainingLibrary(q: Query, ready: boolean) {
 	const extended = !!schema?.extended;
 	const added = extended ? await events(q) : [];
 	const edits = new Map<string, Workout>();
+	const deletedWorkouts = new Set<string>();
+	const deletedTemplates = new Set<string>();
 	const extras: TrainingExtras = {
 		extended,
 		planning: !!schema?.planning,
@@ -111,6 +113,14 @@ export async function trainingLibrary(q: Query, ready: boolean) {
 			case "edit":
 				edits.set(row.entity, row.body as Workout);
 				break;
+			case "delete": {
+				const del = row.body as { kind?: string; deleted?: boolean };
+				if (del.deleted) {
+					if (del.kind === "workout") deletedWorkouts.add(row.entity);
+					else if (del.kind === "template") deletedTemplates.add(row.entity);
+				}
+				break;
+			}
 			case "template":
 			case "settings":
 			case "plan":
@@ -120,7 +130,10 @@ export async function trainingLibrary(q: Query, ready: boolean) {
 					category: row.category,
 					key: row.entity,
 					value: row.body,
-				} as Exclude<Command, { category: "edit" | "import" | "link" }>);
+				} as Exclude<
+					Command,
+					{ category: "edit" | "import" | "link" | "delete" }
+				>);
 				break;
 			case "import":
 				extras.imports.push(row.body as TrainingExtras["imports"][number]);
@@ -132,12 +145,19 @@ export async function trainingLibrary(q: Query, ready: boolean) {
 				break;
 		}
 	}
+	if (deletedTemplates.size) {
+		extras.templates = extras.templates.filter(
+			(t) => !deletedTemplates.has(t.key),
+		);
+	}
 	const rows = ready
 		? await q<{ details: Workout }>(
 				"SELECT details FROM health.workouts ORDER BY started_at DESC,id DESC LIMIT 500",
 			)
 		: [];
-	const items = rows.map(({ details }) => edits.get(details.id) ?? details);
+	const items = rows
+		.filter(({ details }) => !deletedWorkouts.has(details.id))
+		.map(({ details }) => edits.get(details.id) ?? details);
 	for (const item of items) extras.originals[item.id] = sha(canonical(item));
 	return { ...extras, items };
 }

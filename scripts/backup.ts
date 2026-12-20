@@ -24,8 +24,10 @@ const tables = [
 	"energy_runs",
 	"energy_selections",
 	"sleep_revisions",
+	"ai_chat_messages",
+	"body_measurement_tombstones",
 ] as const;
-const counts = [4, 6, 7, 8, 9, 10, 11, 13, 15, 16, 18, 19];
+const counts = [4, 6, 7, 8, 9, 10, 11, 13, 15, 16, 18, 19, 21];
 const magic = Buffer.from("HOS1");
 const limit = 64 * 1024 * 1024;
 
@@ -59,7 +61,9 @@ async function snapshot(q: Query, owner: string) {
 							? "day,revision"
 							: table === "ai_consents" || table === "user_settings"
 								? "revision"
-								: "id";
+								: table === "body_measurement_tombstones"
+									? "measurement_id"
+									: "id";
 		const [result] = await q<{ data: string }>(
 			`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY ${order}),'[]')::text AS data FROM health.${table} t WHERE owner_id=$1`,
 			[owner],
@@ -73,10 +77,17 @@ async function snapshot(q: Query, owner: string) {
 }
 export async function backup(q: Query, owner: string, key: Buffer) {
 	const entries = await snapshot(q, owner);
+	const safeCsv = (v: unknown) => {
+		const raw = String(v ?? "");
+		const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+		return /[",\n\r]/.test(neutralized)
+			? `"${neutralized.replaceAll('"', '""')}"`
+			: neutralized;
+	};
 	const csv = ["metric,local_day,value,unit"];
 	for (const entry of entries.slice(2, 4)) {
 		for (const r of JSON.parse(entry.data))
-			csv.push([r.metric, r.local_day, r.value, r.unit].join(","));
+			csv.push([r.metric, r.local_day, r.value, r.unit].map(safeCsv).join(","));
 	}
 	const content = JSON.stringify({
 		version: counts.indexOf(entries.length) + 1,

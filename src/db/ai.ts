@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import { HttpError } from "../server/security.ts";
 import type {
 	AiAuditEvent,
+	AiChatMessage,
 	AiConsentInput,
 	AiConsentState,
+	AiProvider,
+	AiResponse,
 } from "../validation/ai.ts";
 import type { Query } from "./connection.ts";
 import { canonical } from "./records.ts";
@@ -14,6 +17,7 @@ type ConsentBody = {
 	model: string | null;
 	categories: AiConsentState["categories"];
 	dailyLimit: number;
+	fallbackProviders?: AiProvider[];
 };
 
 const defaultConsent: AiConsentState = {
@@ -23,6 +27,7 @@ const defaultConsent: AiConsentState = {
 	model: null,
 	categories: [],
 	dailyLimit: 12,
+	fallbackProviders: [],
 	updatedAt: null,
 };
 
@@ -98,6 +103,9 @@ export async function loadAiState(
 					typeof consentRow.body.dailyLimit === "number"
 						? consentRow.body.dailyLimit
 						: 12,
+				fallbackProviders: Array.isArray(consentRow.body.fallbackProviders)
+					? consentRow.body.fallbackProviders
+					: [],
 				updatedAt: consentRow.created_at,
 			}
 		: { ...defaultConsent };
@@ -121,7 +129,9 @@ export async function loadAiState(
 export async function saveAiConsent(
 	q: Query,
 	owner: string,
-	input: AiConsentInput,
+	input: Omit<AiConsentInput, "fallbackProviders"> & {
+		fallbackProviders?: AiProvider[];
+	},
 ): Promise<AiConsentState> {
 	if (!(await isAiSchemaReady(q))) throw new HttpError(503);
 	await q("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
@@ -143,6 +153,11 @@ export async function saveAiConsent(
 		model: input.enabled ? input.model || null : null,
 		categories: input.enabled ? categories : [],
 		dailyLimit: input.dailyLimit,
+		fallbackProviders: input.enabled
+			? [...new Set(input.fallbackProviders ?? [])].filter(
+					(p) => p !== input.provider,
+				)
+			: [],
 	};
 	const encoded = canonical(body);
 	if (prior && canonical(prior.body) === encoded) {
@@ -206,5 +221,133 @@ export async function recordAiEvent(
 			event.tools,
 			event.status,
 		],
+	);
+}
+
+async function isChatSchemaReady(q: Query) {
+	const [row] = await q<{ ready: boolean }>(
+		"SELECT to_regclass('health.ai_chat_messages') IS NOT NULL AS ready",
+	);
+	return !!row?.ready;
+}
+
+export async function loadChatMessages(
+	q: Query,
+	threadId?: string,
+	limit = 30,
+): Promise<{
+	ready: boolean;
+	threadId: string | null;
+	messages: AiChatMessage[];
+}> {
+	if (!(await isChatSchemaReady(q))) {
+		return { ready: false, threadId: null, messages: [] };
+	}
+	const cleared = await q<{ thread_id: string }>(
+		`SELECT thread_id::text AS thread_id
+ FROM health.ai_chat_messages
+ WHERE deleted=true
+ ORDER BY created_at DESC LIMIT 50`,
+	);
+	const clearedSet = new Set(cleared.map((r) => r.thread_id));
+	let activeThread = threadId && !clearedSet.has(threadId) ? threadId : null;
+	if (!activeThread) {
+		const [latest] = await q<{ thread_id: string }>(
+			`SELECT thread_id::text AS thread_id
+ FROM health.ai_chat_messages
+ WHERE deleted=false
+ ORDER BY created_at DESC LIMIT 1`,
+		);
+		if (latest && !clearedSet.has(latest.thread_id)) {
+			activeThread = latest.thread_id;
+		}
+	}
+	if (!activeThread) {
+		return { ready: true, threadId: null, messages: [] };
+	}
+	const rows = await q<{
+		id: string;
+		thread_id: string;
+		role: "user" | "assistant";
+		content: string;
+		response: AiResponse | null;
+		created_at: string;
+	}>(
+		`SELECT id::text AS id, thread_id::text AS thread_id, role, content, response, created_at::text AS created_at
+ FROM health.ai_chat_messages
+ WHERE thread_id=$1::uuid AND deleted=false
+ ORDER BY created_at DESC LIMIT $2`,
+		[activeThread, Math.max(1, Math.min(100, Math.trunc(limit)))],
+	);
+	return {
+		ready: true,
+		threadId: activeThread,
+		messages: rows.reverse().map((r) => ({
+			id: r.id,
+			threadId: r.thread_id,
+			role: r.role,
+			content: r.content,
+			response: r.response,
+			createdAt: r.created_at,
+		})),
+	};
+}
+
+export async function saveChatMessage(
+	q: Query,
+	owner: string,
+	msg: {
+		threadId: string;
+		role: "user" | "assistant";
+		content: string;
+		response?: AiResponse | null;
+	},
+) {
+	if (!(await isChatSchemaReady(q))) return null;
+	const id = randomUUID();
+	const [row] = await q<{ created_at: string }>(
+		`INSERT INTO health.ai_chat_messages(owner_id, id, thread_id, role, content, response, deleted)
+ VALUES($1, $2::uuid, $3::uuid, $4, $5, $6::jsonb, false)
+ RETURNING created_at::text AS created_at`,
+		[
+			owner,
+			id,
+			msg.threadId,
+			msg.role,
+			msg.content.slice(0, 4000),
+			msg.response ? JSON.stringify(msg.response) : null,
+		],
+	);
+	return {
+		id,
+		threadId: msg.threadId,
+		role: msg.role,
+		content: msg.content,
+		response: msg.response ?? null,
+		createdAt: row?.created_at ?? new Date().toISOString(),
+	} satisfies AiChatMessage;
+}
+
+export async function clearChatHistory(
+	q: Query,
+	owner: string,
+	threadId?: string,
+) {
+	if (!(await isChatSchemaReady(q))) return;
+	const target =
+		threadId ??
+		(
+			await q<{ thread_id: string }>(
+				`SELECT thread_id::text AS thread_id
+ FROM health.ai_chat_messages
+ WHERE deleted=false
+ ORDER BY created_at DESC LIMIT 1`,
+			)
+		)[0]?.thread_id;
+	if (!target) return;
+	await q(
+		`INSERT INTO health.ai_chat_messages(owner_id, id, thread_id, role, content, response, deleted)
+ VALUES($1, $2::uuid, $3::uuid, 'assistant', '', NULL, true)`,
+		[owner, randomUUID(), target],
 	);
 }

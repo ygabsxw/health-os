@@ -15,10 +15,26 @@ const config: NextConfig = {
 					{ key: "Referrer-Policy", value: "no-referrer" },
 					{
 						key: "Permissions-Policy",
-						value: "camera=(), microphone=(), geolocation=()",
+						value: "camera=(self), microphone=(self), geolocation=()",
 					},
-					{ key: "Strict-Transport-Security", value: "max-age=31536000" },
+					{
+						key: "Strict-Transport-Security",
+						value: "max-age=31536000; includeSubDomains",
+					},
 				],
+			},
+			{
+				source: "/exercises/:path*",
+				headers: [
+					{
+						key: "Cache-Control",
+						value: "public, max-age=31536000, immutable",
+					},
+				],
+			},
+			{
+				source: "/data/:path*",
+				headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
 			},
 		];
 	},

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	type ParsedMealCandidate,
 	parseMealTranscript,
@@ -96,6 +96,75 @@ export function MultimodalIntake({
 	const [barcodeGrams, setBarcodeGrams] = useState(100);
 	const [consentPhoto, setConsentPhoto] = useState(false);
 	const [photoBusy, setPhotoBusy] = useState(false);
+	const [cameraOpen, setCameraOpen] = useState(false);
+	const videoRef = useRef<HTMLVideoElement>(null);
+	const streamRef = useRef<MediaStream | null>(null);
+	const scanTimerRef = useRef<number | null>(null);
+
+	const stopCamera = useCallback(() => {
+		if (scanTimerRef.current !== null) {
+			window.clearInterval(scanTimerRef.current);
+			scanTimerRef.current = null;
+		}
+		for (const track of streamRef.current?.getTracks() ?? []) track.stop();
+		streamRef.current = null;
+		setCameraOpen(false);
+	}, []);
+
+	useEffect(() => stopCamera, [stopCamera]);
+
+	async function startCameraScan() {
+		type BarcodeDetectorCtor = new (options?: {
+			formats?: string[];
+		}) => {
+			detect: (
+				source: HTMLVideoElement,
+			) => Promise<Array<{ rawValue?: string }>>;
+		};
+		const Detector = (
+			window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }
+		).BarcodeDetector;
+		if (!Detector || !navigator.mediaDevices?.getUserMedia) {
+			setStatus(
+				"Leitor pela câmera não suportado neste navegador. Digite o código EAN manualmente.",
+			);
+			return;
+		}
+		try {
+			const stream = await navigator.mediaDevices.getUserMedia({
+				video: { facingMode: "environment" },
+			});
+			streamRef.current = stream;
+			setCameraOpen(true);
+			requestAnimationFrame(() => {
+				if (videoRef.current) {
+					videoRef.current.srcObject = stream;
+					void videoRef.current.play().catch(() => {});
+				}
+			});
+			const detector = new Detector({
+				formats: ["ean_13", "ean_8", "upc_a", "upc_e"],
+			});
+			scanTimerRef.current = window.setInterval(async () => {
+				const video = videoRef.current;
+				if (!video || video.readyState < 2) return;
+				try {
+					const found = await detector.detect(video);
+					const raw = found[0]?.rawValue?.replace(/\D/g, "");
+					if (raw && /^\d{8,14}$/.test(raw)) {
+						stopCamera();
+						setBarcode(raw);
+						void lookupBarcode(raw);
+					}
+				} catch {}
+			}, 450);
+		} catch {
+			stopCamera();
+			setStatus(
+				"Permissão de câmera negada ou indisponível neste dispositivo.",
+			);
+		}
+	}
 	const [photoFile, setPhotoFile] = useState<File | null>(null);
 	const [status, setStatus] = useState("");
 
@@ -349,7 +418,24 @@ export function MultimodalIntake({
 						>
 							{barcodeBusy ? "Buscando…" : "Buscar produto"}
 						</button>
+						<button
+							type="button"
+							disabled={disabled || barcodeBusy}
+							onClick={() =>
+								cameraOpen ? stopCamera() : void startCameraScan()
+							}
+						>
+							{cameraOpen ? "Fechar câmera" : "Ler pela câmera"}
+						</button>
 					</div>
+					{cameraOpen && (
+						<video
+							ref={videoRef}
+							muted
+							playsInline
+							aria-label="Visualização da câmera para código de barras"
+						/>
+					)}
 					{barcodeResult?.found && barcodeResult.food && (
 						<div className="nutrition-card">
 							<strong>{barcodeResult.food.name}</strong>

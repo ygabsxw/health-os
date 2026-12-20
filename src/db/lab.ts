@@ -56,7 +56,7 @@ type Reading = {
 	at: string;
 };
 type Window = { day: string; cutoff: string; readings: Reading[] | null };
-function normalize(rows: Reading[]) {
+function normalize(rows: Reading[], preferGarmin = false) {
 	const groups = Map.groupBy(rows, (r) => r.day);
 	const snapshots: Snapshot[] = [];
 	for (const [day, group] of groups) {
@@ -68,13 +68,37 @@ function normalize(rows: Reading[]) {
 			remSleepSeconds: "rem",
 			awakeSleepSeconds: "awake",
 		} as const;
+		let garminSleep = false;
 		for (const r of group) {
-			if (r.source === "garmin" && Object.hasOwn(sleepKeys, r.metric))
+			if (r.source === "garmin" && Object.hasOwn(sleepKeys, r.metric)) {
 				input[sleepKeys[r.metric as keyof typeof sleepKeys]] = r.value / 60;
+				if (r.metric === "sleepTimeSeconds") garminSleep = true;
+			}
+		}
+		if (preferGarmin && !garminSleep) {
+			const appleSleep = group.filter((r) => r.metric === "sleepMinutes");
+			if (appleSleep.length) {
+				const total = appleSleep.reduce((sum, r) => sum + r.value, 0);
+				if (total > 0 && total <= 1440) input.sleep = total;
+			}
 		}
 		const rest = group.filter((r) => r.metric === "restingHeartRate");
-		if (new Set(rest.map((r) => r.source)).size === 1)
+		const restSources = new Set(rest.map((r) => r.source));
+		if (restSources.size === 1) {
 			input.rhr = median(rest.map((r) => r.value)) ?? undefined;
+		} else if (preferGarmin && restSources.size > 1) {
+			const garminRest = rest.filter((r) => r.source === "garmin");
+			const chosen = garminRest.length ? garminRest : rest;
+			input.rhr = median(chosen.map((r) => r.value)) ?? undefined;
+		}
+		if (preferGarmin) {
+			const resp = group.filter((r) => r.metric === "respiration");
+			if (resp.length)
+				input.respiration = median(resp.map((r) => r.value)) ?? undefined;
+			const temp = group.filter((r) => r.metric === "wristTemperature");
+			if (temp.length)
+				input.temperature = median(temp.map((r) => r.value)) ?? undefined;
+		}
 		snapshots.push({
 			input,
 			availableAt: group
@@ -114,28 +138,28 @@ SELECT c.day::text, least(c.boundary-interval '1 microsecond',$4::timestamptz)::
  'at',to_char(v.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ORDER BY v.id,v.metric) FILTER(WHERE v.id IS NOT NULL) AS readings
 FROM cuts c LEFT JOIN visible v ON v.target=c.day GROUP BY c.day,c.boundary ORDER BY c.day`;
 
-const retroactiveWindows = `WITH cuts AS (
- SELECT d::date AS day, ((d+interval '1 day') AT TIME ZONE $3) AS boundary
- FROM generate_series($1::date::timestamp,$2::date::timestamp,interval '1 day') d
-), readings AS (
+// Flat retroactive query: reads each metric once across the full range instead of a 31x cross-join.
+const retroactiveReadings = `WITH readings AS (
  SELECT raw_id,owner_id,local_day,metric,value,created_at AS at FROM health.daily_metrics
  WHERE local_day BETWEEN $1::date-30 AND $2::date AND unit='s'
  UNION ALL
  SELECT raw_id,owner_id,local_day,metric,value,greatest(created_at,ended_at) FROM health.samples
- WHERE local_day BETWEEN $1::date-30 AND $2::date AND metric='restingHeartRate' AND unit='count/min' AND quality='reported'
-), visible AS (
- SELECT c.day AS target,m.local_day,m.metric,m.value,r.source,r.id,
-  least(greatest(m.at,r.created_at),((m.local_day+interval '1 day') AT TIME ZONE $3)-interval '1 second',$4::timestamptz) AS at
- FROM cuts c JOIN readings m ON m.local_day BETWEEN c.day-30 AND c.day
- JOIN health.raw_records r ON r.owner_id=m.owner_id AND r.id=m.raw_id
- WHERE greatest(m.at,r.created_at)<=$4::timestamptz
- AND NOT EXISTS (SELECT 1 FROM health.raw_records n WHERE n.owner_id=r.owner_id AND n.source=r.source
- AND n.kind=r.kind AND n.external_id=r.external_id AND n.revision>r.revision AND n.created_at<=$4::timestamptz)
+ WHERE local_day BETWEEN $1::date-30 AND $2::date AND quality='reported'
+  AND (
+   (metric='restingHeartRate' AND unit='count/min') OR
+   (metric='respiration' AND unit='count/min') OR
+   (metric='wristTemperature' AND unit='degC') OR
+   (metric='sleepMinutes' AND unit='min')
+  )
 )
-SELECT c.day::text, least(c.boundary-interval '1 microsecond',$4::timestamptz)::text AS cutoff,
- jsonb_agg(jsonb_build_object('day',v.local_day,'metric',v.metric,'value',v.value,'id',v.id,'source',v.source,
- 'at',to_char(v.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ORDER BY v.id,v.metric) FILTER(WHERE v.id IS NOT NULL) AS readings
-FROM cuts c LEFT JOIN visible v ON v.target=c.day GROUP BY c.day,c.boundary ORDER BY c.day`;
+SELECT m.local_day::text AS day,m.metric,m.value,r.source,r.id::text AS id,
+ to_char(least(greatest(m.at,r.created_at),((m.local_day+interval '1 day') AT TIME ZONE $3)-interval '1 second',$4::timestamptz) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at
+FROM readings m
+JOIN health.raw_records r ON r.owner_id=m.owner_id AND r.id=m.raw_id
+WHERE greatest(m.at,r.created_at)<=$4::timestamptz
+AND NOT EXISTS (SELECT 1 FROM health.raw_records n WHERE n.owner_id=r.owner_id AND n.source=r.source
+AND n.kind=r.kind AND n.external_id=r.external_id AND n.revision>r.revision AND n.created_at<=$4::timestamptz)
+ORDER BY m.local_day,r.id,m.metric`;
 
 const asObj = (v: unknown): Record<string, unknown> | null =>
 	v && typeof v === "object" && !Array.isArray(v)
@@ -335,14 +359,20 @@ export async function compute(
 	settings: Settings,
 	dryRun: boolean,
 	retroactive = false,
+	loadModelOverride?: Selection["load"],
 ) {
+	let selectedLoadModel: Selection["load"] = loadModelOverride ?? "edwards";
 	if (retroactive && settings === defaults) {
-		const [{ goals }, days, maxHr] = await Promise.all([
+		const [{ goals }, days, maxHr, sel] = await Promise.all([
 			profile(q),
 			garminDaily(q, from, to, asOf),
 			maxGarminHr(q, asOf),
+			loadModelOverride ? Promise.resolve(null) : selection(q),
 		]);
 		settings = modelSettings(goals, days, maxHr);
+		if (sel) selectedLoadModel = sel.models.load;
+	} else if (retroactive && !loadModelOverride) {
+		selectedLoadModel = (await selection(q)).models.load;
 	}
 	const config = {
 		timezone,
@@ -352,91 +382,187 @@ export async function compute(
 		minimumDays: retroactive ? 3 : rules.minDays,
 	};
 	const hash = sha(canonical(config));
-	const [days, checkins, extrasByDay, edits, signals] = await Promise.all([
-		q<Window>(retroactive ? retroactiveWindows : windows, [
-			from,
-			to,
-			timezone,
-			asOf,
-		]),
-		journal(q, from, to, asOf, timezone),
-		retroactive
-			? garminSignals(q, shift(from, -rules.baselineDays), to, asOf, timezone)
-			: Promise.resolve(new Map<string, Partial<Day>>()),
-		retroactive
-			? sleepEdits(q, shift(from, -rules.baselineDays - 1), to, asOf)
-			: Promise.resolve(new Map<string, SleepEdit>()),
-		retroactive ? journalSignals(q, from, to, asOf) : Promise.resolve([]),
-	]);
-	const mornings = new Map(
-		signals
-			.filter(
-				(x) =>
-					x.period === "morning" &&
-					x.energy !== undefined &&
-					x.fatigue !== undefined,
-			)
-			.map((x) => [x.day, { ...x, updated: x.at }]),
-	);
-	for (const [d] of edits) {
-		for (const day of [d, shift(d, 1)])
-			extrasByDay.set(day, {
-				...extrasByDay.get(day),
-				...sleepSignals(day, edits),
-			});
-	}
 	const today = localDay(new Date(asOf), timezone);
 	const results = [];
 	let inserted = 0;
-	for (const row of days) {
-		const snapshots = normalize(row.readings ?? []);
-		if (retroactive) {
-			for (
-				let d = shift(row.day, -rules.baselineDays);
-				d <= row.day;
-				d = shift(d, 1)
-			) {
-				const extra = extrasByDay.get(d);
-				if (!extra) continue;
-				const manual = [edits.get(d), edits.get(shift(d, -1))].flatMap((e) =>
-					e ? [`sleep:${e.day}:${e.revision}`] : [],
-				);
-				const provenance = [
-					...(extra.sessions ||
-					extra.rmssdMs != null ||
-					extra.rhr != null ||
-					!manual.length
-						? ["garmin"]
-						: []),
-					...manual,
-				].join(",");
-				const existing = snapshots.find((s) => s.input.day === d);
-				if (existing) {
-					existing.source = [existing.source, provenance].join(",");
-					if (extra.wake && extra.wake > existing.availableAt)
-						existing.availableAt = extra.wake;
-					existing.input = {
-						...existing.input,
-						...extra,
-						rhr: existing.input.rhr ?? extra.rhr,
+
+	if (retroactive) {
+		const [readingRows, checkins, extrasByDay, edits, signals, workoutRows] =
+			await Promise.all([
+				q<Reading>(retroactiveReadings, [from, to, timezone, asOf]),
+				journal(q, from, to, asOf, timezone),
+				garminSignals(q, shift(from, -rules.baselineDays), to, asOf, timezone),
+				sleepEdits(q, shift(from, -rules.baselineDays - 1), to, asOf),
+				journalSignals(q, from, to, asOf),
+				loadAppleAndManualSessions(
+					q,
+					shift(from, -rules.baselineDays),
+					to,
+					asOf,
+					timezone,
+				),
+			]);
+		for (const [d, extraSessions] of workoutRows) {
+			const entry = extrasByDay.get(d) ?? {};
+			entry.sessions = [...(entry.sessions ?? []), ...extraSessions].slice(
+				0,
+				50,
+			);
+			extrasByDay.set(d, entry);
+		}
+		const mornings = new Map(
+			signals
+				.filter(
+					(x) =>
+						x.period === "morning" &&
+						x.energy !== undefined &&
+						x.fatigue !== undefined,
+				)
+				.map((x) => [x.day, { ...x, updated: x.at }]),
+		);
+		for (const [d] of edits) {
+			for (const day of [d, shift(d, 1)])
+				extrasByDay.set(day, {
+					...extrasByDay.get(day),
+					...sleepSignals(day, edits),
+				});
+		}
+		const snapshotMap = new Map<string, Snapshot>();
+		for (const snap of normalize(readingRows, true)) {
+			snapshotMap.set(snap.input.day, snap);
+		}
+		const startWindow = shift(from, -rules.baselineDays);
+		for (let d = startWindow; d <= to; d = shift(d, 1)) {
+			const extra = extrasByDay.get(d);
+			if (!extra) continue;
+			const manual = [edits.get(d), edits.get(shift(d, -1))].flatMap((e) =>
+				e ? [`sleep:${e.day}:${e.revision}`] : [],
+			);
+			const provenance = [
+				...(extra.sessions ||
+				extra.rmssdMs != null ||
+				extra.rhr != null ||
+				!manual.length
+					? ["garmin"]
+					: []),
+				...manual,
+			].join(",");
+			const existing = snapshotMap.get(d);
+			if (existing) {
+				existing.source = [existing.source, provenance].join(",");
+				if (extra.wake && extra.wake > existing.availableAt)
+					existing.availableAt = extra.wake;
+				existing.input = {
+					...existing.input,
+					...extra,
+					rhr: existing.input.rhr ?? extra.rhr,
+					respiration: existing.input.respiration ?? extra.respiration,
+					temperature: existing.input.temperature ?? extra.temperature,
+				};
+			} else {
+				snapshotMap.set(d, {
+					input: { day: d, ...extra },
+					availableAt: extra.wake ?? dayTimestamp(d, today, asOf, timezone),
+					source: provenance,
+				});
+			}
+		}
+		const checkinsByDay = new Map((checkins ?? []).map((c) => [c.day, c]));
+		for (let d = from; d <= to; d = shift(d, 1)) {
+			const current = snapshotMap.get(d);
+			const prior = extrasByDay.get(shift(d, -1));
+			if (current?.input.sleep !== undefined && current.input.nap === undefined)
+				current.input.nap = 0;
+			if (current?.input.nap !== undefined && prior) {
+				const priorLoad = load({ day: shift(d, -1), ...prior }, settings);
+				current.input.priorStrain =
+					priorLoad[selectedLoadModel].strain ??
+					priorLoad.edwards.strain ??
+					undefined;
+			}
+			const checkin = mornings.get(d) ?? checkinsByDay.get(d);
+			if (checkin) {
+				const rawAt = new Date(checkin.updated).toISOString();
+				const capAt = dayTimestamp(d, today, asOf, timezone);
+				const at = new Date(
+					Math.min(Date.parse(rawAt), Date.parse(capAt)),
+				).toISOString();
+				if (current) {
+					current.input = {
+						...current.input,
+						day: d,
+						energy: checkin.energy,
+						fatigue: checkin.fatigue,
 					};
+					if (at > current.availableAt) current.availableAt = at;
+					current.source = [current.source, checkin.id]
+						.filter(Boolean)
+						.join(",");
 				} else {
-					snapshots.push({
-						input: { day: d, ...extra },
-						availableAt: extra.wake ?? dayTimestamp(d, today, asOf, timezone),
-						source: provenance,
+					snapshotMap.set(d, {
+						input: {
+							day: d,
+							energy: checkin.energy,
+							fatigue: checkin.fatigue,
+						},
+						availableAt: at,
+						source: checkin.id,
 					});
 				}
 			}
 		}
-		const prior = extrasByDay.get(shift(row.day, -1));
-		const currentDay = snapshots.find((s) => s.input.day === row.day);
-		if (currentDay?.input.nap !== undefined && prior)
-			currentDay.input.priorStrain =
-				load({ day: shift(row.day, -1), ...prior }, settings).edwards.strain ??
-				undefined;
-		const checkin =
-			mornings.get(row.day) ?? checkins?.find((item) => item.day === row.day);
+		const runs = backfill(
+			[...snapshotMap.values()],
+			from,
+			to,
+			asOf,
+			timezone,
+			settings,
+			{ provisionalMinDays: 3 },
+		);
+		for (const run of runs) {
+			const { inputs, ...metrics } = run;
+			if (!dryRun) {
+				const ids = await q(
+					`INSERT INTO health.algorithm_runs(owner_id,local_day,as_of,version,config_hash,input_hash,config,inputs,results)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING id`,
+					[
+						owner,
+						run.day,
+						asOf,
+						version,
+						hash,
+						sha(canonical(inputs)),
+						canonical(config),
+						canonical(inputs),
+						canonical(metrics),
+					],
+				);
+				inserted += ids.length;
+			}
+			results.push(metrics);
+		}
+		return { results, inserted, configHash: hash, checkins, edits, mornings };
+	}
+
+	const [days, checkins] = await Promise.all([
+		q<Window>(windows, [from, to, timezone, asOf]),
+		journal(q, from, to, asOf, timezone),
+	]);
+	const edits = new Map<string, SleepEdit>();
+	const mornings = new Map<
+		string,
+		{
+			day: string;
+			energy?: number;
+			fatigue?: number;
+			updated: string;
+			id: string;
+		}
+	>();
+	for (const row of days) {
+		const snapshots = normalize(row.readings ?? [], false);
+		const checkin = checkins?.find((item) => item.day === row.day);
 		if (checkin) {
 			const current = snapshots.find((s) => s.input.day === row.day);
 			const at = new Date(checkin.updated).toISOString();
@@ -459,7 +585,6 @@ export async function compute(
 			asOf,
 			timezone,
 			settings,
-			retroactive ? { provisionalMinDays: 3 } : undefined,
 		);
 		if (!run) throw Error("missing");
 		const { inputs, ...metrics } = run;
@@ -470,7 +595,7 @@ export async function compute(
 				[
 					owner,
 					row.day,
-					retroactive ? asOf : row.cutoff,
+					row.cutoff,
 					version,
 					hash,
 					sha(canonical(inputs)),
@@ -484,6 +609,98 @@ export async function compute(
 		results.push(metrics);
 	}
 	return { results, inserted, configHash: hash, checkins, edits, mornings };
+}
+
+async function loadAppleAndManualSessions(
+	q: Query,
+	from: string,
+	to: string,
+	asOf: string,
+	timezone: string,
+): Promise<Map<string, Session[]>> {
+	const result = new Map<string, Session[]>();
+	const [schema] = await q<{ workouts: boolean; history: boolean }>(
+		`SELECT to_regclass('health.workouts') IS NOT NULL AS workouts,
+  to_regclass('health.training_history') IS NOT NULL AS history`,
+	);
+	if (!schema?.workouts && !schema?.history) return result;
+	const linkedIds = new Set<string>();
+	const deletedWorkouts = new Set<string>();
+	if (schema.history) {
+		const hist = await q<{
+			category: string;
+			entity: string;
+			body: Record<string, unknown>;
+		}>(
+			`SELECT DISTINCT ON (category, entity) category, entity, body
+ FROM health.training_history
+ WHERE category IN ('import','link','delete') AND created_at<=$1::timestamptz
+ ORDER BY category, entity, id DESC`,
+			[asOf],
+		);
+		for (const row of hist) {
+			if (row.category === "link" && typeof row.body?.workoutId === "string") {
+				linkedIds.add(row.entity);
+			} else if (
+				row.category === "delete" &&
+				row.body?.kind === "workout" &&
+				row.body?.deleted === true
+			) {
+				deletedWorkouts.add(row.entity);
+			}
+		}
+		for (const row of hist) {
+			if (row.category !== "import") continue;
+			const src = row.body?.source;
+			if (src !== "apple" && src !== "fit" && src !== "gpx") continue;
+			if (linkedIds.has(row.entity)) continue;
+			const day = typeof row.body?.day === "string" ? row.body.day : "";
+			if (!day || day < from || day > to) continue;
+			const durationSeconds = numInRange(row.body?.seconds, 1, 86400);
+			const avgHr = numInRange(row.body?.avgHr, 1e-6, 300);
+			if (!durationSeconds || !avgHr) continue;
+			const list = result.get(day) ?? [];
+			list.push({
+				durationSeconds: Math.round(durationSeconds),
+				samples: [],
+				averageBpm: Math.round(avgHr * 10) / 10,
+			});
+			result.set(day, list);
+		}
+	}
+	if (schema.workouts) {
+		const workouts = await q<{
+			id: string;
+			started_at: string;
+			minutes: number;
+			rpe: number | null;
+		}>(
+			`SELECT id::text AS id, details->>'startedAt' AS started_at,
+  (details->>'minutes')::int AS minutes,
+  (details->>'rpe')::double precision AS rpe
+ FROM health.workouts
+ WHERE ((details->>'startedAt')::timestamptz AT TIME ZONE $3)::date BETWEEN $1 AND $2
+  AND (details->>'startedAt')::timestamptz + (details->>'minutes')::int * interval '1 min' <= $4::timestamptz`,
+			[from, to, timezone, asOf],
+		);
+		for (const w of workouts) {
+			if (deletedWorkouts.has(w.id)) continue;
+			if (w.rpe === null || !Number.isFinite(w.rpe)) continue;
+			const day = localDay(new Date(w.started_at), timezone);
+			if (day < from || day > to) continue;
+			const list = result.get(day) ?? [];
+			list.push({
+				durationSeconds: Math.min(
+					86400,
+					Math.max(1, Math.round(w.minutes * 60)),
+				),
+				samples: [],
+				rpe: w.rpe,
+			});
+			result.set(day, list);
+		}
+	}
+	return result;
 }
 export async function history(
 	q: Query,

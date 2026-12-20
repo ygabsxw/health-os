@@ -52,7 +52,25 @@ const METRIC_MAP: Record<
 		unit: "%",
 		max: 100,
 	},
+	HKQuantityTypeIdentifierRespiratoryRate: {
+		metric: "respiration",
+		unit: "count/min",
+		max: 150,
+	},
+	HKQuantityTypeIdentifierAppleSleepingWristTemperature: {
+		metric: "wristTemperature",
+		unit: "degC",
+		max: 60,
+	},
 };
+
+const ASLEEP_VALUES = new Set([
+	"HKCategoryValueSleepAnalysisAsleep",
+	"HKCategoryValueSleepAnalysisAsleepUnspecified",
+	"HKCategoryValueSleepAnalysisAsleepCore",
+	"HKCategoryValueSleepAnalysisAsleepDeep",
+	"HKCategoryValueSleepAnalysisAsleepREM",
+]);
 
 function parseTimestamp(value: string | undefined): string | null {
 	const iso = value
@@ -91,6 +109,9 @@ export async function parseAppleHealthMetricsXml(
 		steps: 0,
 		activeEnergy: 0,
 		spo2: 0,
+		respiration: 0,
+		wristTemperature: 0,
+		sleepMinutes: 0,
 	};
 	let skipped = 0;
 	let depth = 0;
@@ -109,6 +130,61 @@ export async function parseAppleHealthMetricsXml(
 			throw Error("xml");
 		}
 		if (depth !== 2 || name !== "Record") return;
+		if (
+			attributes.type === "HKCategoryTypeIdentifierSleepAnalysis" &&
+			ASLEEP_VALUES.has(attributes.value ?? "")
+		) {
+			const sourceRaw =
+				(attributes.sourceName ?? "").trim() || "apple-health-xml";
+			if (onlyWatch && !/watch/i.test(sourceRaw)) {
+				skipped++;
+				return;
+			}
+			const start = parseTimestamp(attributes.startDate);
+			const end = parseTimestamp(attributes.endDate);
+			if (!start || !end) {
+				skipped++;
+				return;
+			}
+			const startMs = Date.parse(start);
+			const endMs = Date.parse(end);
+			const minutes = (endMs - startMs) / 60000;
+			if (minutes <= 0 || minutes > 1440 || endMs > nowMs + 300_000) {
+				skipped++;
+				return;
+			}
+			const day = end.slice(0, 10);
+			if (fromDay && day < fromDay) {
+				skipped++;
+				return;
+			}
+			const source = sourceRaw.slice(0, 80);
+			const value = Math.round(minutes * 100) / 100;
+			const identity = JSON.stringify([
+				"sleepMinutes",
+				start,
+				end,
+				value,
+				source,
+			]);
+			if (seen.has(identity) || processed + pending.length >= maxRecords) {
+				skipped++;
+				return;
+			}
+			seen.add(identity);
+			pending.push({
+				identity,
+				sample: {
+					source,
+					start,
+					end,
+					metric: "sleepMinutes",
+					value,
+					unit: "min",
+				},
+			});
+			return;
+		}
 		const spec = METRIC_MAP[attributes.type ?? ""];
 		if (!spec) return;
 

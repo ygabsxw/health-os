@@ -121,7 +121,7 @@ export function Habits({
 								aria-label="Meta de água"
 								max={target}
 								value={sum(water)}
-								style={{ width: "100%" }}
+								className="water-progress"
 							/>
 						</>
 					)}

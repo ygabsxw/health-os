@@ -97,3 +97,58 @@ export function sweatRate(
 	const liters = s.before - s.after + (s.drink - s.urine) / 1000;
 	return liters < 0 || s.minutes <= 0 ? null : (liters * 60) / s.minutes;
 }
+
+export type AdaptiveTdeeResult = {
+	tdeeKcal: number;
+	avgCalories: number;
+	weightDeltaKg: number;
+	spanDays: number;
+	calorieDays: number;
+	confidence: "provisória" | "suficiente";
+};
+
+/**
+ * Estimates Total Daily Energy Expenditure (TDEE) from logged intake and weight change.
+ * Requires >= 14 valid calorie days and >= 2 weight measurements >= 7 days apart.
+ */
+export function estimateAdaptiveTdee(
+	days: Array<{
+		day: string;
+		calories: number | null;
+		weightKg: number | null;
+	}>,
+): AdaptiveTdeeResult | null {
+	const sorted = [...days].sort((a, b) => a.day.localeCompare(b.day));
+	const calorieRows = sorted.filter(
+		(d): d is { day: string; calories: number; weightKg: number | null } =>
+			d.calories !== null && Number.isFinite(d.calories) && d.calories > 0,
+	);
+	const weightRows = sorted.filter(
+		(d): d is { day: string; calories: number | null; weightKg: number } =>
+			d.weightKg !== null && Number.isFinite(d.weightKg) && d.weightKg > 0,
+	);
+	if (calorieRows.length < 14 || weightRows.length < 2) return null;
+	const first = weightRows[0];
+	const last = weightRows.at(-1);
+	if (!first || !last) return null;
+	const spanDays = Math.round(
+		(Date.parse(last.day) - Date.parse(first.day)) / 86400000,
+	);
+	if (spanDays < 7) return null;
+	const avgCalories =
+		calorieRows.reduce((sum, r) => sum + r.calories, 0) / calorieRows.length;
+	const weightDeltaKg = last.weightKg - first.weightKg;
+	const tdeeKcal = Math.round(avgCalories - (weightDeltaKg * 7700) / spanDays);
+	if (!Number.isFinite(tdeeKcal) || tdeeKcal < 800 || tdeeKcal > 8000) {
+		return null;
+	}
+	return {
+		tdeeKcal,
+		avgCalories: Math.round(avgCalories),
+		weightDeltaKg: Math.round(weightDeltaKg * 100) / 100,
+		spanDays,
+		calorieDays: calorieRows.length,
+		confidence:
+			calorieRows.length >= 21 && spanDays >= 14 ? "suficiente" : "provisória",
+	};
+}

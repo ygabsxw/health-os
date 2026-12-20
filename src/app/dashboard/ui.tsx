@@ -167,6 +167,7 @@ export function Trend({
 	indicator: Indicator;
 	open: (day: string) => void;
 }) {
+	const areaId = useId();
 	const values = days.map((d) => read(d, indicator));
 	const max = indicator === "strain" ? 21 : 100;
 	const y = (v: number) => 126 - (v / max) * 112;
@@ -184,7 +185,7 @@ export function Trend({
 					aria-label={`${indicators[indicator]}, ${n} dias com dados`}
 				>
 					<defs>
-						<linearGradient id="area" x1="0" x2="0" y1="0" y2="1">
+						<linearGradient id={areaId} x1="0" x2="0" y1="0" y2="1">
 							<stop stopColor="currentColor" stopOpacity=".23" />
 							<stop offset="1" stopColor="currentColor" stopOpacity="0" />
 						</linearGradient>
@@ -204,7 +205,10 @@ export function Trend({
 						const line = `M${x(i - 1)} ${y(last)} C${x(i) - 34} ${y(last)} ${x(i) - 34} ${y(v)} ${x(i)} ${y(v)}`;
 						return (
 							<g key={x(i)}>
-								<path d={`${line} V136 H${x(i - 1)}Z`} fill="url(#area)" />
+								<path
+									d={`${line} V136 H${x(i - 1)}Z`}
+									fill={`url(#${areaId})`}
+								/>
 								<path
 									d={line}
 									fill="none"

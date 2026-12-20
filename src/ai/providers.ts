@@ -83,7 +83,7 @@ export function configuredProviders(): ProviderDescriptor[] {
 	}));
 }
 
-function stripJsonFence(text: string): string {
+export function stripJsonFence(text: string): string {
 	const trimmed = text.trim();
 	const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
 	const body = fenced?.[1]?.trim() ?? trimmed;
@@ -98,13 +98,14 @@ async function postJson(
 	headers: Record<string, string>,
 	body: unknown,
 	fetchImpl: typeof fetch,
+	timeoutMs = 20000,
 ) {
 	const res = await fetchImpl(url, {
 		method: "POST",
 		headers: { "Content-Type": "application/json", ...headers },
 		body: JSON.stringify(body),
 		redirect: "manual",
-		signal: AbortSignal.timeout(15000),
+		signal: AbortSignal.timeout(timeoutMs),
 	});
 	if (res.status >= 300 && res.status < 400) {
 		throw Error("unexpected_redirect");
@@ -163,13 +164,14 @@ export async function callProvider(
 				model,
 				stream: false,
 				format: "json",
-				options: { temperature: 0.2, num_predict: 900 },
+				options: { temperature: 0.2, num_predict: 1800 },
 				messages: [
 					{ role: "system", content: systemPrompt },
 					{ role: "user", content: userPrompt },
 				],
 			},
 			fetchImpl,
+			45000,
 		)) as { message?: { content?: string } };
 		rawText = data.message?.content;
 	} else {
@@ -207,6 +209,116 @@ export async function callProvider(
 			choices?: Array<{ message?: { content?: string } }>;
 		};
 		rawText = data.choices?.[0]?.message?.content;
+	}
+
+	if (!rawText) throw Error("empty_model_output");
+	return { model, parsed: JSON.parse(stripJsonFence(rawText)) };
+}
+
+export async function callVisionProvider(
+	provider: AiProvider,
+	requestedModel: string | null,
+	prompt: string,
+	mimeType: string,
+	imageBase64: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<{ model: string; parsed: unknown }> {
+	const model =
+		requestedModel?.trim() ||
+		(provider === "ollama"
+			? process.env.AI_OLLAMA_MODEL?.trim() || "llava"
+			: defaultModelFor(provider));
+	if (!SAFE_MODEL_RE.test(model)) throw Error("invalid_model");
+
+	let rawText: string | undefined;
+	if (provider === "gemini") {
+		const key = process.env.AI_GEMINI_API_KEY?.trim();
+		if (!key) throw Error("provider_unconfigured");
+		const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+		const data = (await postJson(
+			url,
+			{ "x-goog-api-key": key },
+			{
+				contents: [
+					{
+						role: "user",
+						parts: [
+							{ text: prompt },
+							{ inlineData: { mimeType, data: imageBase64 } },
+						],
+					},
+				],
+				generationConfig: {
+					temperature: 0.2,
+					maxOutputTokens: 1200,
+					responseMimeType: "application/json",
+					...(model.startsWith("gemini-2.5")
+						? { thinkingConfig: { thinkingBudget: 0 } }
+						: {}),
+				},
+			},
+			fetchImpl,
+		)) as {
+			candidates?: Array<{
+				content?: { parts?: Array<{ text?: string }> };
+			}>;
+		};
+		rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+	} else if (provider === "ollama") {
+		const base = ollamaBaseUrl();
+		if (!base) throw Error("provider_unconfigured");
+		const data = (await postJson(
+			`${base}/api/chat`,
+			{},
+			{
+				model,
+				stream: false,
+				format: "json",
+				options: { temperature: 0.2, num_predict: 1200 },
+				messages: [{ role: "user", content: prompt, images: [imageBase64] }],
+			},
+			fetchImpl,
+			45000,
+		)) as { message?: { content?: string } };
+		rawText = data.message?.content;
+	} else if (provider === "openrouter" || provider === "qwen") {
+		const key =
+			provider === "openrouter"
+				? process.env.AI_OPENROUTER_API_KEY?.trim()
+				: process.env.AI_QWEN_API_KEY?.trim();
+		const url =
+			provider === "openrouter"
+				? "https://openrouter.ai/api/v1/chat/completions"
+				: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions";
+		if (!key) throw Error("provider_unconfigured");
+		const data = (await postJson(
+			url,
+			{ Authorization: `Bearer ${key}` },
+			{
+				model,
+				temperature: 0.2,
+				max_tokens: 1200,
+				response_format: { type: "json_object" },
+				messages: [
+					{
+						role: "user",
+						content: [
+							{ type: "text", text: prompt },
+							{
+								type: "image_url",
+								image_url: { url: `data:${mimeType};base64,${imageBase64}` },
+							},
+						],
+					},
+				],
+			},
+			fetchImpl,
+		)) as {
+			choices?: Array<{ message?: { content?: string } }>;
+		};
+		rawText = data.choices?.[0]?.message?.content;
+	} else {
+		throw Error("provider_unconfigured");
 	}
 
 	if (!rawText) throw Error("empty_model_output");

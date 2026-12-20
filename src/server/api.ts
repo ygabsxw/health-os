@@ -72,12 +72,12 @@ export async function ingest(
 		stage = "database_connection";
 		const result = await db(owner, async (q) => {
 			stage = "database_sync_metadata";
+			await verify(q, scope, hash);
 			const [lock] = await q<{ locked: boolean }>(
 				"SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked",
 				[owner + scope],
 			);
 			if (!lock?.locked) throw new HttpError(409);
-			await verify(q, scope, hash);
 			const [existing] = await q<{ id: string; digest: string }>(
 				"SELECT id,digest FROM health.sync_jobs WHERE provider=$1 AND batch_id=$2 AND state='done'",
 				[scope, input.batchId],

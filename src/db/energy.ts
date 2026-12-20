@@ -1,4 +1,4 @@
-import { defaults, shift } from "../engines/contracts.ts";
+import { shift } from "../engines/contracts.ts";
 import {
 	type EnergyEvent,
 	type EnergyInput,
@@ -14,8 +14,8 @@ import { journal } from "./checkins.ts";
 import type { Query } from "./connection.ts";
 import { journalSignals } from "./journal.ts";
 import { compute } from "./lab.ts";
-import { canonical } from "./records.ts";
-import { loadUserMaxHr } from "./settings.ts";
+import { canonical, garminDaily, maxGarminHr } from "./records.ts";
+import { modelSettings, profile } from "./settings.ts";
 import { sleepEdits } from "./sleep.ts";
 import { trainingLibrary } from "./training.ts";
 
@@ -51,6 +51,11 @@ export async function energyReport(
 	timezone: string,
 	asOf: string,
 	writable: boolean,
+	precomputed?: {
+		computed?: Awaited<ReturnType<typeof compute>>;
+		training?: Awaited<ReturnType<typeof trainingLibrary>>;
+		maxHr?: number | null;
+	},
 ): Promise<EnergyReport> {
 	const from = shift(day, 1 - days),
 		before = shift(from, -1),
@@ -83,7 +88,7 @@ export async function energyReport(
 	const appleByDay = Map.groupBy(apples, (r) => r.day);
 	const rawByDay = Map.groupBy(records, (r) => r.day);
 	const sleep = await sleepEdits(q, from, after, asOf);
-	const workouts = await trainingLibrary(q, true);
+	const workouts = precomputed?.training ?? (await trainingLibrary(q, true));
 	const events: EnergyEvent[] = [];
 	for (const item of workouts.items) {
 		const start = Date.parse(item.startedAt);
@@ -132,7 +137,8 @@ export async function energyReport(
 		}
 		telemetry.set(d, data);
 	}
-	const maxHr = await loadUserMaxHr(q);
+	const userProfile = await profile(q);
+	const maxHr = precomputed?.maxHr ?? userProfile.goals.maxHr;
 	const configured = Number(process.env.USER_MAX_HR);
 	const preferred = await preference(q);
 	const checkins = await journalSignals(q, from, day, asOf);
@@ -145,18 +151,25 @@ export async function energyReport(
 				!telemetry.get(w.day)?.battery.length && telemetry.get(w.day)?.morning,
 		)
 	) {
-		const { results } = await compute(
-			q,
-			owner,
-			from,
-			day,
-			asOf,
-			timezone,
-			defaults,
-			true,
-			true,
-		);
-		for (const row of results) recovery.set(row.day, row.recovery.A.value);
+		const computed =
+			precomputed?.computed ??
+			(await compute(
+				q,
+				owner,
+				from,
+				day,
+				asOf,
+				timezone,
+				modelSettings(
+					userProfile.goals,
+					await garminDaily(q, from, day, asOf),
+					await maxGarminHr(q, asOf),
+				),
+				true,
+				true,
+			));
+		for (const row of computed.results)
+			recovery.set(row.day, row.recovery.A.value);
 	}
 	const history: EnergyReport["history"] = [];
 	let report: EnergyReport | undefined;

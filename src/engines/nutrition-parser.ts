@@ -57,33 +57,52 @@ export function matchFoodInCatalog(
 
 	let best: { food: FoodRecord; score: number } | null = null;
 	for (const food of catalog) {
-		const nameNorm = normalizeText(food.name);
-		if (nameNorm === queryNorm) {
-			return { food, confidence: 1 };
-		}
-		const nameTokens = tokenize(food.name);
-		if (!nameTokens.length) continue;
+		const candidates = [
+			food.name,
+			...(food.aliases
+				? food.aliases.split(/[,;/|]+/).map((s) => s.trim())
+				: []),
+		].filter(Boolean);
+		for (let idx = 0; idx < candidates.length; idx++) {
+			const candidate = candidates[idx];
+			if (!candidate) continue;
+			const isPrimary = idx === 0;
+			const nameNorm = normalizeText(candidate);
+			if (nameNorm === queryNorm) {
+				return { food, confidence: 1 };
+			}
+			const nameTokens = tokenize(candidate);
+			if (!nameTokens.length) continue;
 
-		let matches = 0;
-		for (const qt of queryTokens) {
-			const hit = nameTokens.some(
-				(nt) =>
-					nt === qt ||
-					(qt.length >= 3 && (nt.startsWith(qt) || qt.startsWith(nt))),
-			);
-			if (hit) matches++;
-		}
-		if (!matches) continue;
+			let matches = 0;
+			for (const qt of queryTokens) {
+				const hit = nameTokens.some(
+					(nt) =>
+						nt === qt ||
+						(qt.length >= 3 && (nt.startsWith(qt) || qt.startsWith(nt))),
+				);
+				if (hit) matches++;
+			}
+			if (!matches) continue;
 
-		const queryCoverage = matches / queryTokens.length;
-		const nameCoverage = matches / nameTokens.length;
-		const phraseBonus = nameNorm.includes(queryNorm) ? 0.2 : 0;
-		const score = Math.min(
-			1,
-			queryCoverage * 0.7 + nameCoverage * 0.3 + phraseBonus,
-		);
-		if (!best || score > best.score) {
-			best = { food, score };
+			const queryCoverage = matches / queryTokens.length;
+			const nameCoverage = matches / nameTokens.length;
+			const phraseBonus = nameNorm.includes(queryNorm) ? 0.2 : 0;
+			const firstTok = nameTokens[0] ?? "";
+			const qTok = queryTokens[0] ?? "";
+			const headBonus =
+				isPrimary &&
+				(firstTok === qTok ||
+					(qTok.length >= 3 &&
+						(firstTok.startsWith(qTok) || qTok.startsWith(firstTok))))
+					? 0.1
+					: 0;
+			const rawScore =
+				queryCoverage * 0.7 + nameCoverage * 0.3 + phraseBonus + headBonus;
+			const score = Math.min(1, isPrimary ? rawScore : rawScore * 0.95);
+			if (!best || score > best.score) {
+				best = { food, score };
+			}
 		}
 	}
 	if (!best || best.score < 0.35) return null;
@@ -97,9 +116,11 @@ function extractQuantity(clause: string): {
 	grams: number;
 	estimated: boolean;
 	cleaned: string;
+	unitQty?: number;
+	isServingUnit?: boolean;
 } {
 	const unitMatch =
-		/(\d+(?:[.,]\d+)?)\s*(kg|quilogramas?|g|gramas?|ml|l|litros?|colheres?(?:\s+de\s+(?:sopa|cha|café|cafe))?|xicaras?|xícaras?|unidades?|un|fatias?|ovos?|bananas?|macas?|maçãs?|potes?|copos?)\b/i.exec(
+		/(\d+(?:[.,]\d+)?)\s*(kg|quilogramas?|g|gramas?|ml|l|litros?|colheres?(?:\s+de\s+(?:sopa|cha|café|cafe))?|xicaras?|xícaras?|unidades?|un|fatias?|ovos?|bananas?|macas?|maçãs?|potes?|copos?|scoops?|conchas?|porc(?:ao|ão|oes|ões))\b/i.exec(
 			clause,
 		);
 	if (unitMatch) {
@@ -107,6 +128,7 @@ function extractQuantity(clause: string): {
 		const unit = normalizeText(unitMatch[2] ?? "");
 		let grams = 100;
 		let estimated = true;
+		let isServingUnit = false;
 		if (unit === "kg" || unit.startsWith("quilograma")) {
 			grams = qty * 1000;
 			estimated = false;
@@ -122,16 +144,28 @@ function extractQuantity(clause: string): {
 		} else if (unit.startsWith("colher")) {
 			grams =
 				unit.includes("cha") || unit.includes("cafe") ? qty * 5 : qty * 15;
+			isServingUnit = true;
 		} else if (unit.startsWith("xicara") || unit.startsWith("copo")) {
 			grams = qty * 200;
+			isServingUnit = true;
+		} else if (unit.startsWith("scoop")) {
+			grams = qty * 30;
+			isServingUnit = true;
+		} else if (unit.startsWith("concha")) {
+			grams = qty * 86;
+			isServingUnit = true;
 		} else if (unit.startsWith("ovo")) {
 			grams = qty * 50;
+			isServingUnit = true;
 		} else if (unit.startsWith("fatia")) {
 			grams = qty * 30;
+			isServingUnit = true;
 		} else if (unit.startsWith("banana") || unit.startsWith("maca")) {
 			grams = qty * 100;
+			isServingUnit = true;
 		} else {
 			grams = qty * 100;
+			isServingUnit = true;
 		}
 		const cleaned =
 			`${clause.slice(0, unitMatch.index)} ${clause.slice(unitMatch.index + unitMatch[0].length)}`.trim();
@@ -143,6 +177,8 @@ function extractQuantity(clause: string): {
 			grams: Math.max(1, Math.min(3000, Math.round(grams))),
 			estimated,
 			cleaned: foodText,
+			unitQty: qty,
+			isServingUnit,
 		};
 	}
 
@@ -160,6 +196,8 @@ function extractQuantity(clause: string): {
 			grams: Math.max(1, Math.min(3000, Math.round(qty * perUnit))),
 			estimated: true,
 			cleaned: rest,
+			unitQty: qty,
+			isServingUnit: true,
 		};
 	}
 
@@ -175,8 +213,16 @@ export function parseMealTranscript(
 		.map((part) => part.trim())
 		.filter((part) => part.length >= 2);
 	return clauses.slice(0, 12).map((rawText) => {
-		const { grams, estimated, cleaned } = extractQuantity(rawText);
+		const { grams, estimated, cleaned, unitQty, isServingUnit } =
+			extractQuantity(rawText);
 		const match = matchFoodInCatalog(cleaned || rawText, catalog);
+		const servingGrams =
+			isServingUnit && unitQty && match?.food.serving?.grams
+				? Math.max(
+						1,
+						Math.min(3000, Math.round(unitQty * match.food.serving.grams)),
+					)
+				: grams;
 		return {
 			rawText,
 			matchedFood: match
@@ -186,7 +232,7 @@ export function parseMealTranscript(
 						name: match.food.name,
 					}
 				: null,
-			grams,
+			grams: servingGrams,
 			estimated,
 			confidence: match?.confidence ?? 0,
 		};

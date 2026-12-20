@@ -17,11 +17,11 @@ test("calibration freezes fitting before the final 30 days and ignores future re
 	const observations = Array.from({ length: 75 }, (_, index) => ({
 		day: shift(today, index - 70),
 		sleep: 300 + (index % 5) * 45,
-		energy: 3 + ((index + 4) % 5) * 1.4,
+		energy: 3 + (index % 5) * 1.4,
 	}));
 	const result = evaluateEnergy(observations, today);
 	expect(result.validationCount).toBe(30);
-	expect(result.fitCount).toBe(39);
+	expect(result.fitCount).toBe(40);
 	expect(result.model?.validationMae).toBeLessThan(
 		result.model?.baselineMae ?? 0,
 	);

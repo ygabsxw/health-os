@@ -4,7 +4,7 @@
 		"description": "Barra · Banco",
 		"alias": "Incline Bench Press",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"video": "incline-bench-press"
 	},
 	{
@@ -27,15 +27,15 @@
 		"name": "Desenvolvimento militar com barra",
 		"description": "Barra",
 		"alias": "Overhead Press",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"video": "military-press"
 	},
 	{
 		"name": "Cable Rear Delt Fly",
 		"description": "Polia",
-		"muscle": "shoulders",
-		"secondary": "back",
+		"muscle": "rearDelts",
+		"secondary": "lats",
 		"photo": "Cable_Rear_Delt_Fly",
 		"video": "bent-over-low-pulley-rear-delt-fly",
 		"alias": "Crucifixo · Polia cabo"
@@ -44,7 +44,7 @@
 		"name": "Desenvolvimento Arnold",
 		"description": "Halteres · Banco",
 		"alias": "Seated Arnold Press",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"video": "seated-arnold-press"
 	},
@@ -52,15 +52,15 @@
 		"name": "Face pull na polia",
 		"description": "Polia",
 		"alias": "Cable Face Pull",
-		"muscle": "shoulders",
-		"secondary": "back",
+		"muscle": "rearDelts",
+		"secondary": "lats",
 		"video": "cable-face-pull"
 	},
 	{
 		"name": "Elevação frontal com halteres",
 		"description": "Halteres",
 		"alias": "Dumbbell Front Raise",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"video": "dumbbell-front-raise"
 	},
 	{
@@ -68,29 +68,29 @@
 		"description": "Máquina",
 		"alias": "Machine Reverse Fly",
 		"muscle": "rearDelts",
-		"secondary": "back",
+		"secondary": "lats",
 		"video": "machine-reverse-fly"
 	},
 	{
-		"name": "Bent-Over Dumbbell Reverse Fly",
-		"description": "Halteres",
+		"name": "Crucifixo invertido com halteres",
+		"description": "Halteres · Tronco inclinado",
 		"muscle": "rearDelts",
-		"secondary": "back",
+		"secondary": "traps",
 		"video": "bent-over-dumbbell-reverse-fly",
-		"alias": "Crucifixo · Crucifixo invertido · Halter"
+		"alias": "Crucifixo · Crucifixo invertido · Halter, Bent-Over Dumbbell Reverse Fly"
 	},
 	{
 		"name": "Incline Dumbbell Reverse Fly",
 		"description": "Halteres · Banco",
 		"muscle": "rearDelts",
-		"secondary": "back",
+		"secondary": "lats",
 		"video": "dumbbell-reverse-fly-on-incline-bench",
 		"alias": "Crucifixo · Crucifixo invertido · Halter"
 	},
 	{
 		"name": "Cable External Rotation",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"secondary": "rearDelts",
 		"video": "cable-external-rotation",
 		"alias": "Polia cabo"
@@ -98,7 +98,7 @@
 	{
 		"name": "Cable Internal Rotation",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Cable_Internal_Rotation",
 		"video": "cable-internal-rotation",
 		"alias": "Polia cabo"
@@ -106,7 +106,7 @@
 	{
 		"name": "Bench-Supported Dumbbell External Rotation",
 		"description": "Halteres · Banco",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"secondary": "rearDelts",
 		"video": "bench-supported-dumbbell-external-rotation",
 		"alias": "Halter"
@@ -147,7 +147,7 @@
 		"description": "Banco",
 		"alias": "Bench Dip",
 		"muscle": "triceps",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"video": "tricep-bench-dip"
 	},
 	{
@@ -221,18 +221,18 @@
 		"video": "farmers-walk"
 	},
 	{
-		"name": "Reverse Barbell Wrist Curl",
-		"description": "Barra · Banco",
+		"name": "Rosca punho inversa com barra",
+		"description": "Barra · Extensores",
 		"muscle": "forearms",
 		"video": "reverse-barbell-wrist-curl",
-		"alias": "Rosca · Punho · Barra"
+		"alias": "Rosca · Punho · Barra, Reverse Barbell Wrist Curl"
 	},
 	{
-		"name": "Seated Dumbbell Wrist Curl",
-		"description": "Halteres · Banco",
+		"name": "Rosca punho com halter",
+		"description": "Halter · Antebraço",
 		"muscle": "forearms",
 		"video": "dumbbell-wrist-curl",
-		"alias": "Rosca · Punho · Halter"
+		"alias": "Rosca · Punho · Halter, Dumbbell Wrist Curl, Seated Dumbbell Wrist Curl"
 	},
 	{
 		"name": "Encolhimento com barra",
@@ -251,18 +251,17 @@
 		"video": "dumbbell-shrug"
 	},
 	{
-		"name": "Barbell Upright Row",
-		"description": "Barra",
+		"name": "Remada alta com barra",
+		"description": "Barra · Trapézio e ombros",
 		"muscle": "traps",
-		"secondary": "shoulders",
+		"secondary": "sideDelts",
 		"video": "barbell-upright-row",
-		"alias": "Remada · Barra"
+		"alias": "Remada · Barra, Barbell Upright Row"
 	},
 	{
 		"name": "Cable Shrug",
 		"description": "Polia",
 		"muscle": "traps",
-		"secondary": "back",
 		"video": "cable-shrug",
 		"alias": "Encolhimento · Polia cabo"
 	},
@@ -270,7 +269,6 @@
 		"name": "Machine Shrug",
 		"description": "Máquina",
 		"muscle": "traps",
-		"secondary": "back",
 		"video": "machine-shrug",
 		"alias": "Encolhimento · Máquina"
 	},
@@ -285,31 +283,27 @@
 		"name": "Remada baixa na polia",
 		"description": "Polia",
 		"alias": "Seated Cable Row",
-		"muscle": "back",
-		"secondary": "lats",
+		"muscle": "lats",
 		"video": "seated-cable-row"
 	},
 	{
 		"name": "Remada T com apoio no peito",
 		"description": "Máquina",
-		"alias": "Chest-Supported T-Bar Row",
-		"muscle": "back",
-		"secondary": "lats",
+		"alias": "Chest-Supported T-Bar Row, T-Bar Row, Remada cavalinho (barra T)",
+		"muscle": "lats",
 		"video": "machine-t-bar-row"
 	},
 	{
 		"name": "Chest-Supported Dumbbell Row",
 		"description": "Halteres · Banco",
-		"muscle": "back",
-		"secondary": "lats",
+		"muscle": "lats",
 		"video": "chest-supported-dumbbell-row",
 		"alias": "Remada · Halter"
 	},
 	{
 		"name": "Inverted Row",
 		"description": "Barra",
-		"muscle": "back",
-		"secondary": "lats",
+		"muscle": "lats",
 		"photo": "Inverted_Row",
 		"video": "high-inverted-row",
 		"alias": "Remada"
@@ -318,30 +312,27 @@
 		"name": "Remada Pendlay",
 		"description": "Barra",
 		"alias": "Pendlay Row",
-		"muscle": "back",
-		"secondary": "lats",
+		"muscle": "lats",
 		"video": "pendlay-row"
 	},
 	{
 		"name": "Remada curvada com halteres",
 		"description": "Halteres",
 		"alias": "Bent-Over Dumbbell Row",
-		"muscle": "back",
-		"secondary": "lats",
+		"muscle": "lats",
 		"video": "bent-over-dumbbell-row"
 	},
 	{
 		"name": "Remada sentada na máquina",
 		"description": "Máquina",
 		"alias": "Seated Machine Row",
-		"muscle": "back",
-		"secondary": "lats",
+		"muscle": "lats",
 		"video": "machine-row"
 	},
 	{
 		"name": "Seated High Cable Row",
 		"description": "Polia · Banco",
-		"muscle": "back",
+		"muscle": "lats",
 		"video": "seated-high-cable-row",
 		"alias": "Remada · Polia cabo"
 	},
@@ -442,7 +433,7 @@
 		"description": "Barra",
 		"alias": "Barbell Ab Rollout",
 		"muscle": "abs",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Barbell_Ab_Rollout",
 		"video": "abdominal-barbell-rollouts"
 	},
@@ -519,7 +510,7 @@
 	{
 		"name": "Ponte de glúteos",
 		"description": "Peso corporal",
-		"alias": "Glute Bridge",
+		"alias": "Glute Bridge, Ponte para glúteos no solo",
 		"muscle": "glutes",
 		"secondary": "hamstrings",
 		"video": "bodyweight-glute-bridge"
@@ -666,7 +657,7 @@
 	{
 		"name": "Panturrilha sentada",
 		"description": "Máquina",
-		"alias": "Seated Calf Raise",
+		"alias": "Seated Calf Raise, Panturrilha sentado",
 		"muscle": "calves",
 		"photo": "Seated_Calf_Raise",
 		"video": "seated-calf-raise"
@@ -703,118 +694,131 @@
 		"name": "45-Degree Toe Raise",
 		"description": "Máquina",
 		"secondary": "calves",
-		"video": "45-degree-toe-raise"
+		"video": "45-degree-toe-raise",
+		"muscle": "abs"
 	},
 	{
 		"name": "Knee-Break Ankle Mobilization",
 		"description": "Anilha",
 		"secondary": "calves",
-		"video": "knee-break-ankle-mobilization"
+		"video": "knee-break-ankle-mobilization",
+		"muscle": "abs"
 	},
 	{
 		"name": "Anterior Calf Foam Rolling",
 		"description": "Rolo de espuma",
 		"video": "foam-rolling-anterior-calf",
-		"alias": "Panturrilha"
+		"alias": "Panturrilha",
+		"muscle": "calves"
 	},
 	{
 		"name": "Cradle Walk",
 		"description": "Peso corporal",
 		"secondary": "glutes",
-		"video": "cradle-walk"
+		"video": "cradle-walk",
+		"muscle": "abs"
 	},
 	{
 		"name": "Fire Hydrant Circles",
 		"description": "Peso corporal",
 		"secondary": "abductors",
-		"video": "fire-hydrant-circles"
+		"video": "fire-hydrant-circles",
+		"muscle": "abs"
 	},
 	{
 		"name": "Kneeling Hip Capsule Mobilization",
 		"description": "Peso corporal",
 		"secondary": "glutes",
-		"video": "kneeling-posterior-hip-capsule-mobilization"
+		"video": "kneeling-posterior-hip-capsule-mobilization",
+		"muscle": "abs"
 	},
 	{
 		"name": "Cradle Walk to Forward Lunge",
 		"description": "Peso corporal",
 		"secondary": "glutes",
 		"video": "cradle-walk-to-forward-lunge",
-		"alias": "Afundo passada"
+		"alias": "Afundo passada",
+		"muscle": "quads"
 	},
 	{
 		"name": "Hip Flexor Foam Rolling",
 		"description": "Rolo de espuma",
 		"secondary": "quads",
-		"video": "foam-rolling-hip-flexor"
+		"video": "foam-rolling-hip-flexor",
+		"muscle": "abs"
 	},
 	{
 		"name": "Hip Flexor Lacrosse Ball Release",
 		"description": "Bola de massagem",
-		"video": "hip-flexor-lacrosse-ball"
+		"video": "hip-flexor-lacrosse-ball",
+		"muscle": "abs"
 	},
 	{
 		"name": "IT Band Foam Rolling",
 		"description": "Rolo de espuma",
 		"secondary": "quads",
-		"video": "it-band-foam-rolling"
+		"video": "it-band-foam-rolling",
+		"muscle": "abs"
 	},
 	{
 		"name": "Neck Release",
 		"description": "Rolo de espuma",
 		"secondary": "traps",
-		"video": "neck-tiger-tail"
+		"video": "neck-tiger-tail",
+		"muscle": "abs"
 	},
 	{
 		"name": "Palm Release",
 		"description": "Bola de massagem",
 		"secondary": "forearms",
-		"video": "palmar-fascia-lacrosse-ball"
+		"video": "palmar-fascia-lacrosse-ball",
+		"muscle": "abs"
 	},
 	{
 		"name": "Plantar Fascia Release",
 		"description": "Bola de massagem",
-		"video": "plantar-fascia-lacrosse-ball"
+		"video": "plantar-fascia-lacrosse-ball",
+		"muscle": "abs"
 	},
 	{
 		"name": "Bench T-Spine Mobilization",
 		"description": "Banco",
-		"muscle": "back",
-		"secondary": "lats",
+		"muscle": "lats",
 		"video": "bench-t-spine-mobilization"
 	},
 	{
 		"name": "Quadruped Thoracic Rotation",
 		"description": "Peso corporal",
-		"muscle": "back",
+		"muscle": "lats",
 		"video": "quadruped-extension-rotation"
 	},
 	{
 		"name": "Thoracic Spine Foam Rolling",
 		"description": "Rolo de espuma",
-		"muscle": "back",
+		"muscle": "lats",
 		"video": "foam-rolling-thoracic-spine"
 	},
 	{
 		"name": "Remo ergométrico",
 		"description": "Máquina",
 		"alias": "Rowing Machine",
-		"secondary": "back",
-		"video": "concept-2-rowing-machine"
+		"video": "concept-2-rowing-machine",
+		"muscle": "lats"
 	},
 	{
 		"name": "Agachamento com salto",
 		"description": "Peso corporal",
 		"alias": "Bodyweight Squat Jump",
-		"secondary": "quads",
-		"video": "bodyweight-jump-squat"
+		"video": "bodyweight-jump-squat",
+		"muscle": "quads"
 	},
 	{
 		"name": "Thruster com barra",
 		"description": "Barra",
 		"alias": "Barbell Thruster",
 		"secondary": "quads",
-		"video": "barbell-thruster"
+		"video": "barbell-thruster",
+		"muscle": "lats"
 	},
 	{
 		"name": "3/4 Sit-Up",
@@ -838,12 +842,12 @@
 		"alias": "Abdominal · Máquina"
 	},
 	{
-		"name": "Ab Roller",
+		"name": "Roda abdominal (Ab Roller)",
 		"description": "Equipamento específico do exercício",
 		"muscle": "abs",
-		"secondary": "shoulders",
+		"secondary": "lats",
 		"photo": "Ab_Roller",
-		"alias": "Abdominal"
+		"alias": "Abdominal, Ab Roller"
 	},
 	{
 		"name": "Adductor",
@@ -908,7 +912,7 @@
 	{
 		"name": "Alternating Cable Shoulder Press",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Alternating_Cable_Shoulder_Press",
 		"alias": "Desenvolvimento · Polia cabo"
@@ -916,7 +920,7 @@
 	{
 		"name": "Alternating Deltoid Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Alternating_Deltoid_Raise"
 	},
 	{
@@ -936,14 +940,14 @@
 	{
 		"name": "Alternating Kettlebell Press",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Alternating_Kettlebell_Press"
 	},
 	{
 		"name": "Alternating Kettlebell Row",
 		"description": "Kettlebell",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Alternating_Kettlebell_Row",
 		"alias": "Remada"
@@ -951,7 +955,7 @@
 	{
 		"name": "Alternating Renegade Row",
 		"description": "Kettlebell",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "abs",
 		"photo": "Alternating_Renegade_Row",
 		"alias": "Remada"
@@ -977,21 +981,21 @@
 	{
 		"name": "Anti-Gravity Press",
 		"description": "Barra",
-		"muscle": "shoulders",
-		"secondary": "back",
+		"muscle": "frontDelts",
+		"secondary": "lats",
 		"photo": "Anti-Gravity_Press"
 	},
 	{
 		"name": "Arm Circles",
 		"description": "Peso corporal",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "traps",
 		"photo": "Arm_Circles"
 	},
 	{
 		"name": "Arnold Dumbbell Press",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Arnold_Dumbbell_Press",
 		"alias": "Desenvolvimento · Halter"
@@ -1000,7 +1004,7 @@
 		"name": "Around The Worlds",
 		"description": "Halteres",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Around_The_Worlds"
 	},
 	{
@@ -1028,8 +1032,8 @@
 	{
 		"name": "Back Flyes - With Bands",
 		"description": "Elástico",
-		"muscle": "shoulders",
-		"secondary": "back",
+		"muscle": "frontDelts",
+		"secondary": "lats",
 		"photo": "Back_Flyes_-_With_Bands",
 		"alias": "Crucifixo"
 	},
@@ -1043,7 +1047,7 @@
 	{
 		"name": "Backward Medicine Ball Throw",
 		"description": "Medicine ball",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Backward_Medicine_Ball_Throw"
 	},
 	{
@@ -1094,8 +1098,8 @@
 	{
 		"name": "Band Pull Apart",
 		"description": "Elástico",
-		"muscle": "shoulders",
-		"secondary": "back",
+		"muscle": "frontDelts",
+		"secondary": "lats",
 		"photo": "Band_Pull_Apart"
 	},
 	{
@@ -1129,18 +1133,18 @@
 		"alias": "Agachamento · Barra"
 	},
 	{
-		"name": "Barbell Glute Bridge",
-		"description": "Barra",
+		"name": "Ponte para glúteos com barra",
+		"description": "Barra · Solo",
 		"muscle": "glutes",
-		"secondary": "calves",
+		"secondary": "hamstrings",
 		"photo": "Barbell_Glute_Bridge",
-		"alias": "Ponte para glúteos · Barra"
+		"alias": "Ponte para glúteos · Barra, Barbell Glute Bridge"
 	},
 	{
 		"name": "Barbell Guillotine Bench Press",
 		"description": "Barra",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Barbell_Guillotine_Bench_Press",
 		"alias": "Supino · Barra"
 	},
@@ -1156,14 +1160,14 @@
 		"name": "Barbell Incline Bench Press - Medium Grip",
 		"description": "Barra",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Barbell_Incline_Bench_Press_-_Medium_Grip",
 		"alias": "Supino · Barra"
 	},
 	{
 		"name": "Barbell Incline Shoulder Raise",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "chest",
 		"photo": "Barbell_Incline_Shoulder_Raise",
 		"alias": "Barra"
@@ -1179,7 +1183,7 @@
 	{
 		"name": "Barbell Rear Delt Row",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "rearDelts",
 		"secondary": "biceps",
 		"photo": "Barbell_Rear_Delt_Row",
 		"alias": "Remada · Barra"
@@ -1202,7 +1206,7 @@
 	{
 		"name": "Barbell Shoulder Press",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "chest",
 		"photo": "Barbell_Shoulder_Press",
 		"alias": "Desenvolvimento · Barra"
@@ -1248,17 +1252,17 @@
 		"alias": "Barra"
 	},
 	{
-		"name": "Barbell Walking Lunge",
-		"description": "Barra",
+		"name": "Passada com barra",
+		"description": "Barra · Avanço",
 		"muscle": "quads",
-		"secondary": "calves",
+		"secondary": "glutes",
 		"photo": "Barbell_Walking_Lunge",
-		"alias": "Afundo passada · Barra"
+		"alias": "Afundo passada · Barra, Barbell Walking Lunge"
 	},
 	{
 		"name": "Battling Ropes",
 		"description": "Equipamento específico do exercício",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "chest",
 		"photo": "Battling_Ropes"
 	},
@@ -1273,15 +1277,16 @@
 		"name": "Behind Head Chest Stretch",
 		"description": "Equipamento específico do exercício",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Behind_Head_Chest_Stretch"
 	},
 	{
-		"name": "Bench Dips",
-		"description": "Peso corporal",
+		"name": "Tríceps banco (mergulho)",
+		"description": "Banco · Peso corporal",
 		"muscle": "triceps",
-		"secondary": "chest",
-		"photo": "Bench_Dips"
+		"secondary": "frontDelts",
+		"photo": "Bench_Dips",
+		"alias": "Tricep Bench Dip, Bench Dips"
 	},
 	{
 		"name": "Bench Jump",
@@ -1302,7 +1307,7 @@
 		"name": "Bench Press - With Bands",
 		"description": "Elástico",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Bench_Press_-_With_Bands",
 		"alias": "Supino"
 	},
@@ -1327,7 +1332,7 @@
 		"muscle": "lats",
 		"secondary": "chest",
 		"photo": "Bent-Arm_Barbell_Pullover",
-		"alias": "Pullover · Barra"
+		"alias": "Pullover · Barra, Bent-Arm Barbell Pullover, Pullover com barra"
 	},
 	{
 		"name": "Bent-Arm Dumbbell Pullover",
@@ -1335,7 +1340,7 @@
 		"muscle": "chest",
 		"secondary": "lats",
 		"photo": "Bent-Arm_Dumbbell_Pullover",
-		"alias": "Pullover · Halter"
+		"alias": "Pullover · Halter, Bent-Arm Dumbbell Pullover, Pullover com halter"
 	},
 	{
 		"name": "Bent-Knee Hip Raise",
@@ -1346,21 +1351,21 @@
 	{
 		"name": "Bent Over Dumbbell Rear Delt Raise With Head On Bench",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "rearDelts",
 		"photo": "Bent_Over_Dumbbell_Rear_Delt_Raise_With_Head_On_Bench",
 		"alias": "Halter"
 	},
 	{
 		"name": "Bent Over Low-Pulley Side Lateral",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "rearDelts",
 		"secondary": "lumbar",
 		"photo": "Bent_Over_Low-Pulley_Side_Lateral"
 	},
 	{
 		"name": "Bent Over One-Arm Long Bar Row",
 		"description": "Barra",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Bent_Over_One-Arm_Long_Bar_Row",
 		"alias": "Remada"
@@ -1368,7 +1373,7 @@
 	{
 		"name": "Bent Over Two-Arm Long Bar Row",
 		"description": "Barra",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Bent_Over_Two-Arm_Long_Bar_Row",
 		"alias": "Remada"
@@ -1376,7 +1381,7 @@
 	{
 		"name": "Bent Over Two-Dumbbell Row",
 		"description": "Halteres",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Bent_Over_Two-Dumbbell_Row",
 		"alias": "Remada · Halter"
@@ -1384,7 +1389,7 @@
 	{
 		"name": "Bent Over Two-Dumbbell Row With Palms In",
 		"description": "Halteres",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Bent_Over_Two-Dumbbell_Row_With_Palms_In",
 		"alias": "Remada · Halter"
@@ -1442,7 +1447,7 @@
 	{
 		"name": "Bodyweight Mid Row",
 		"description": "Equipamento específico do exercício",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Bodyweight_Mid_Row",
 		"alias": "Remada"
@@ -1456,12 +1461,12 @@
 		"alias": "Agachamento"
 	},
 	{
-		"name": "Bodyweight Walking Lunge",
-		"description": "Peso corporal",
+		"name": "Passada / Avanço com halteres",
+		"description": "Halteres · Caminhando",
 		"muscle": "quads",
-		"secondary": "calves",
+		"secondary": "glutes",
 		"photo": "Bodyweight_Walking_Lunge",
-		"alias": "Afundo passada"
+		"alias": "Afundo passada, Walking Lunge, Bodyweight Walking Lunge"
 	},
 	{
 		"name": "Bosu Ball Cable Crunch With Side Bends",
@@ -1530,7 +1535,7 @@
 	{
 		"name": "Bradford/Rocky Presses",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Bradford_Rocky_Presses"
 	},
@@ -1551,24 +1556,24 @@
 		"name": "Cable Chest Press",
 		"description": "Polia",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Cable_Chest_Press",
 		"alias": "Polia cabo"
 	},
 	{
 		"name": "Crucifixo na polia",
 		"description": "Polia",
-		"alias": "Cable Crossover",
+		"alias": "Cable Crossover, Crossover na polia alta",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Cable_Crossover"
 	},
 	{
-		"name": "Cable Crunch",
-		"description": "Polia",
+		"name": "Abdominal na polia (cabo)",
+		"description": "Polia alta · Ajoelhado",
 		"muscle": "abs",
 		"photo": "Cable_Crunch",
-		"alias": "Abdominal · Polia cabo"
+		"alias": "Abdominal · Polia cabo, Cable Crunch"
 	},
 	{
 		"name": "Cable Deadlifts",
@@ -1647,12 +1652,12 @@
 		"description": "Polia",
 		"muscle": "triceps",
 		"photo": "Cable_Rope_Overhead_Triceps_Extension",
-		"alias": "Tríceps · Polia cabo"
+		"alias": "Tríceps · Polia cabo, Cable Rope Overhead Triceps Extension, Tríceps francês na polia (corda)"
 	},
 	{
 		"name": "Cable Rope Rear-Delt Rows",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "rearDelts",
 		"secondary": "biceps",
 		"photo": "Cable_Rope_Rear-Delt_Rows",
 		"alias": "Polia cabo"
@@ -1674,25 +1679,25 @@
 	{
 		"name": "Cable Seated Lateral Raise",
 		"description": "Polia",
-		"muscle": "shoulders",
-		"secondary": "back",
+		"muscle": "sideDelts",
+		"secondary": "lats",
 		"photo": "Cable_Seated_Lateral_Raise",
 		"alias": "Elevação lateral · Polia cabo"
 	},
 	{
 		"name": "Cable Shoulder Press",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Cable_Shoulder_Press",
 		"alias": "Desenvolvimento · Polia cabo"
 	},
 	{
-		"name": "Cable Shrugs",
-		"description": "Polia",
+		"name": "Encolhimento na polia",
+		"description": "Polia baixa · Trapézio",
 		"muscle": "traps",
 		"photo": "Cable_Shrugs",
-		"alias": "Polia cabo"
+		"alias": "Polia cabo, Cable Shrug, Cable Shrugs"
 	},
 	{
 		"name": "Cable Wrist Curl",
@@ -1767,7 +1772,7 @@
 	{
 		"name": "Car Drivers",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "forearms",
 		"photo": "Car_Drivers"
 	},
@@ -1782,7 +1787,7 @@
 		"name": "Cat Stretch",
 		"description": "Peso corporal",
 		"muscle": "lumbar",
-		"secondary": "back",
+		"secondary": "lats",
 		"photo": "Cat_Stretch"
 	},
 	{
@@ -1802,7 +1807,7 @@
 		"name": "Chain Press",
 		"description": "Equipamento específico do exercício",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Chain_Press"
 	},
 	{
@@ -1830,7 +1835,7 @@
 	{
 		"name": "Chair Upper Body Stretch",
 		"description": "Equipamento específico do exercício",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "biceps",
 		"photo": "Chair_Upper_Body_Stretch"
 	},
@@ -1838,7 +1843,7 @@
 		"name": "Chest And Front Of Shoulder Stretch",
 		"description": "Equipamento específico do exercício",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Chest_And_Front_Of_Shoulder_Stretch"
 	},
 	{
@@ -1886,12 +1891,13 @@
 		"name": "Chin To Chest Stretch",
 		"description": "Peso corporal",
 		"secondary": "traps",
-		"photo": "Chin_To_Chest_Stretch"
+		"photo": "Chin_To_Chest_Stretch",
+		"muscle": "chest"
 	},
 	{
 		"name": "Circus Bell",
 		"description": "Equipamento específico do exercício",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "forearms",
 		"photo": "Circus_Bell"
 	},
@@ -1928,14 +1934,14 @@
 	{
 		"name": "Clean and Jerk",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "abs",
 		"photo": "Clean_and_Jerk"
 	},
 	{
 		"name": "Clean and Press",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "abs",
 		"photo": "Clean_and_Press"
 	},
@@ -1950,7 +1956,7 @@
 		"name": "Clock Push-Up",
 		"description": "Peso corporal",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Clock_Push-Up"
 	},
 	{
@@ -1993,12 +1999,12 @@
 		"alias": "Rosca"
 	},
 	{
-		"name": "Close-Grip Front Lat Pulldown",
-		"description": "Polia",
+		"name": "Puxada fechada na polia",
+		"description": "Polia · Pegada supinada/neutra",
 		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Close-Grip_Front_Lat_Pulldown",
-		"alias": "Puxada"
+		"alias": "Puxada, Close-Grip Lat Pulldown, Close-Grip Front Lat Pulldown"
 	},
 	{
 		"name": "Close-Grip Push-Up off of a Dumbbell",
@@ -2030,12 +2036,12 @@
 		"photo": "Conans_Wheel"
 	},
 	{
-		"name": "Concentration Curls",
-		"description": "Halteres",
+		"name": "Rosca concentrada com halter",
+		"description": "Halter · Sentado",
 		"muscle": "biceps",
 		"secondary": "forearms",
 		"photo": "Concentration_Curls",
-		"alias": "Concentrada"
+		"alias": "Concentrada, Concentration Curl, Concentration Curls"
 	},
 	{
 		"name": "Cross-Body Crunch",
@@ -2070,7 +2076,7 @@
 	{
 		"name": "Crucifix",
 		"description": "Equipamento específico do exercício",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "forearms",
 		"photo": "Crucifix"
 	},
@@ -2097,7 +2103,7 @@
 	{
 		"name": "Cuban Press",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "traps",
 		"photo": "Cuban_Press"
 	},
@@ -2125,12 +2131,12 @@
 		"alias": "Levantamento terra"
 	},
 	{
-		"name": "Decline Barbell Bench Press",
-		"description": "Barra",
+		"name": "Supino declinado com barra",
+		"description": "Barra · Banco declinado",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "triceps",
 		"photo": "Decline_Barbell_Bench_Press",
-		"alias": "Supino · Barra"
+		"alias": "Supino · Barra, Decline Barbell Bench Press"
 	},
 	{
 		"name": "Decline Close-Grip Bench To Skull Crusher",
@@ -2151,7 +2157,7 @@
 		"name": "Decline Dumbbell Bench Press",
 		"description": "Halteres",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Decline_Dumbbell_Bench_Press",
 		"alias": "Supino · Halter"
 	},
@@ -2187,7 +2193,7 @@
 		"name": "Decline Push-Up",
 		"description": "Peso corporal",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Decline_Push-Up"
 	},
 	{
@@ -2201,7 +2207,7 @@
 		"name": "Decline Smith Press",
 		"description": "Máquina",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Decline_Smith_Press",
 		"alias": "Smith"
 	},
@@ -2232,7 +2238,7 @@
 		"name": "Dips - Chest Version",
 		"description": "Equipamento específico do exercício",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Dips_-_Chest_Version"
 	},
 	{
@@ -2244,11 +2250,11 @@
 		"alias": "Tríceps"
 	},
 	{
-		"name": "Donkey Calf Raises",
+		"name": "Panturrilha burro",
 		"description": "Equipamento específico do exercício",
 		"muscle": "calves",
 		"photo": "Donkey_Calf_Raises",
-		"alias": "Panturrilha"
+		"alias": "Panturrilha, Donkey Calf Raise, Donkey Calf Raises"
 	},
 	{
 		"name": "Double Kettlebell Alternating Hang Clean",
@@ -2260,21 +2266,21 @@
 	{
 		"name": "Double Kettlebell Jerk",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "calves",
 		"photo": "Double_Kettlebell_Jerk"
 	},
 	{
 		"name": "Double Kettlebell Push Press",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "calves",
 		"photo": "Double_Kettlebell_Push_Press"
 	},
 	{
 		"name": "Double Kettlebell Snatch",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "glutes",
 		"photo": "Double_Kettlebell_Snatch"
 	},
@@ -2311,7 +2317,7 @@
 		"name": "Drop Push",
 		"description": "Equipamento específico do exercício",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Drop_Push"
 	},
 	{
@@ -2326,7 +2332,7 @@
 		"name": "Dumbbell Bench Press with Neutral Grip",
 		"description": "Halteres",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Dumbbell_Bench_Press_with_Neutral_Grip",
 		"alias": "Supino · Halter"
 	},
@@ -2357,7 +2363,7 @@
 	{
 		"name": "Dumbbell Incline Row",
 		"description": "Halteres",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Dumbbell_Incline_Row",
 		"alias": "Remada · Halter"
@@ -2365,7 +2371,7 @@
 	{
 		"name": "Dumbbell Incline Shoulder Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Dumbbell_Incline_Shoulder_Raise",
 		"alias": "Halter"
@@ -2381,8 +2387,8 @@
 	{
 		"name": "Dumbbell Lying One-Arm Rear Lateral Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
-		"secondary": "back",
+		"muscle": "rearDelts",
+		"secondary": "lats",
 		"photo": "Dumbbell_Lying_One-Arm_Rear_Lateral_Raise",
 		"alias": "Elevação lateral · Halter"
 	},
@@ -2396,7 +2402,7 @@
 	{
 		"name": "Dumbbell Lying Rear Lateral Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "rearDelts",
 		"photo": "Dumbbell_Lying_Rear_Lateral_Raise",
 		"alias": "Elevação lateral · Halter"
 	},
@@ -2410,7 +2416,7 @@
 	{
 		"name": "Dumbbell One-Arm Shoulder Press",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Dumbbell_One-Arm_Shoulder_Press",
 		"alias": "Desenvolvimento · Halter"
@@ -2425,7 +2431,7 @@
 	{
 		"name": "Dumbbell One-Arm Upright Row",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"secondary": "biceps",
 		"photo": "Dumbbell_One-Arm_Upright_Row",
 		"alias": "Remada · Halter"
@@ -2440,7 +2446,7 @@
 	{
 		"name": "Dumbbell Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "biceps",
 		"photo": "Dumbbell_Raise",
 		"alias": "Halter"
@@ -2456,7 +2462,7 @@
 	{
 		"name": "Dumbbell Scaption",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "traps",
 		"photo": "Dumbbell_Scaption",
 		"alias": "Halter"
@@ -2517,7 +2523,7 @@
 		"name": "Dynamic Chest Stretch",
 		"description": "Peso corporal",
 		"muscle": "chest",
-		"secondary": "back",
+		"secondary": "lats",
 		"photo": "Dynamic_Chest_Stretch"
 	},
 	{
@@ -2530,7 +2536,7 @@
 	{
 		"name": "Elbow Circles",
 		"description": "Peso corporal",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "traps",
 		"photo": "Elbow_Circles"
 	},
@@ -2544,7 +2550,7 @@
 		"name": "Elbows Back",
 		"description": "Peso corporal",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Elbows_Back"
 	},
 	{
@@ -2559,7 +2565,6 @@
 		"name": "Elevated Cable Rows",
 		"description": "Polia",
 		"muscle": "lats",
-		"secondary": "back",
 		"photo": "Elevated_Cable_Rows",
 		"alias": "Polia cabo"
 	},
@@ -2587,33 +2592,33 @@
 		"name": "Extended Range One-Arm Kettlebell Floor Press",
 		"description": "Kettlebell",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Extended_Range_One-Arm_Kettlebell_Floor_Press"
 	},
 	{
 		"name": "External Rotation",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"photo": "External_Rotation"
 	},
 	{
 		"name": "External Rotation with Band",
 		"description": "Elástico",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"photo": "External_Rotation_with_Band"
 	},
 	{
 		"name": "External Rotation with Cable",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"photo": "External_Rotation_with_Cable",
 		"alias": "Polia cabo"
 	},
 	{
 		"name": "Face Pull",
 		"description": "Polia",
-		"muscle": "shoulders",
-		"secondary": "back",
+		"muscle": "rearDelts",
+		"secondary": "lats",
 		"photo": "Face_Pull"
 	},
 	{
@@ -2637,11 +2642,12 @@
 		"photo": "Finger_Curls"
 	},
 	{
-		"name": "Flat Bench Cable Flyes",
-		"description": "Polia",
+		"name": "Crucifixo reto na polia",
+		"description": "Polia · Banco reto",
 		"muscle": "chest",
 		"photo": "Flat_Bench_Cable_Flyes",
-		"alias": "Crucifixo · Polia cabo"
+		"alias": "Crucifixo · Polia cabo, Flat Bench Cable Flyes",
+		"secondary": "frontDelts"
 	},
 	{
 		"name": "Flat Bench Leg Pull-In",
@@ -2650,11 +2656,11 @@
 		"photo": "Flat_Bench_Leg_Pull-In"
 	},
 	{
-		"name": "Flat Bench Lying Leg Raise",
-		"description": "Peso corporal",
+		"name": "Abdominal infra (elevação de pernas)",
+		"description": "Solo ou banco · Infra",
 		"muscle": "abs",
 		"photo": "Flat_Bench_Lying_Leg_Raise",
-		"alias": "Abdominal"
+		"alias": "Abdominal, Lying Leg Raise, Flat Bench Lying Leg Raise"
 	},
 	{
 		"name": "Flexor Incline Dumbbell Curls",
@@ -2759,7 +2765,7 @@
 	{
 		"name": "Front Cable Raise",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Front_Cable_Raise",
 		"alias": "Polia cabo"
 	},
@@ -2773,14 +2779,14 @@
 	{
 		"name": "Front Dumbbell Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Front_Dumbbell_Raise",
 		"alias": "Halter"
 	},
 	{
 		"name": "Front Incline Dumbbell Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Front_Incline_Dumbbell_Raise",
 		"alias": "Halter"
 	},
@@ -2793,7 +2799,7 @@
 	{
 		"name": "Front Plate Raise",
 		"description": "Equipamento específico do exercício",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Front_Plate_Raise"
 	},
 	{
@@ -2822,7 +2828,7 @@
 	{
 		"name": "Front Two-Dumbbell Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Front_Two-Dumbbell_Raise",
 		"alias": "Halter"
 	},
@@ -2896,7 +2902,7 @@
 		"name": "Hammer Grip Incline DB Bench Press",
 		"description": "Halteres",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Hammer_Grip_Incline_DB_Bench_Press",
 		"alias": "Supino · Martelo"
 	},
@@ -2915,7 +2921,7 @@
 	{
 		"name": "Handstand Push-Ups",
 		"description": "Peso corporal",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Handstand_Push-Ups"
 	},
@@ -2958,7 +2964,7 @@
 	{
 		"name": "Elevação de pernas na barra fixa",
 		"description": "Peso corporal",
-		"alias": "Hanging Leg Raise",
+		"alias": "Hanging Leg Raise, Abdominal na barra fixa",
 		"muscle": "abs",
 		"photo": "Hanging_Leg_Raise"
 	},
@@ -3038,11 +3044,12 @@
 		"photo": "Hurdle_Hops"
 	},
 	{
-		"name": "Hyperextensions (Back Extensions)",
+		"name": "Extensão lombar (banco romano)",
 		"description": "Equipamento específico do exercício",
 		"muscle": "lumbar",
 		"secondary": "glutes",
-		"photo": "Hyperextensions_Back_Extensions"
+		"photo": "Hyperextensions_Back_Extensions",
+		"alias": "Hyperextension Back Extension, Hyperextensions (Back Extensions)"
 	},
 	{
 		"name": "Hyperextensions With No Hyperextension Bench",
@@ -3081,31 +3088,30 @@
 	{
 		"name": "Incline Bench Pull",
 		"description": "Barra",
-		"muscle": "back",
-		"secondary": "lats",
+		"muscle": "lats",
 		"photo": "Incline_Bench_Pull"
 	},
 	{
 		"name": "Incline Cable Chest Press",
 		"description": "Polia",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Incline_Cable_Chest_Press",
 		"alias": "Polia cabo"
 	},
 	{
-		"name": "Incline Cable Flye",
-		"description": "Polia",
+		"name": "Crucifixo inclinado na polia",
+		"description": "Polia · Banco inclinado",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Incline_Cable_Flye",
-		"alias": "Polia cabo"
+		"alias": "Polia cabo, Incline Cable Flye"
 	},
 	{
 		"name": "Incline Dumbbell Bench With Palms Facing In",
 		"description": "Halteres",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Incline_Dumbbell_Bench_With_Palms_Facing_In",
 		"alias": "Halter"
 	},
@@ -3114,14 +3120,14 @@
 		"description": "Halteres",
 		"alias": "Incline Dumbbell Flyes",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Incline_Dumbbell_Flyes"
 	},
 	{
 		"name": "Incline Dumbbell Flyes - With A Twist",
 		"description": "Halteres",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Incline_Dumbbell_Flyes_-_With_A_Twist",
 		"alias": "Crucifixo · Halter"
 	},
@@ -3143,7 +3149,7 @@
 		"name": "Incline Push-Up",
 		"description": "Peso corporal",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Incline_Push-Up"
 	},
 	{
@@ -3157,7 +3163,7 @@
 		"name": "Incline Push-Up Depth Jump",
 		"description": "Equipamento específico do exercício",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Incline_Push-Up_Depth_Jump"
 	},
 	{
@@ -3196,13 +3202,13 @@
 	{
 		"name": "Internal Rotation with Band",
 		"description": "Elástico",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Internal_Rotation_with_Band"
 	},
 	{
 		"name": "Inverted Row with Straps",
 		"description": "Equipamento específico do exercício",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Inverted_Row_with_Straps",
 		"alias": "Remada"
@@ -3210,7 +3216,7 @@
 	{
 		"name": "Iron Cross",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "chest",
 		"photo": "Iron_Cross"
 	},
@@ -3224,18 +3230,20 @@
 		"name": "Isometric Chest Squeezes",
 		"description": "Peso corporal",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Isometric_Chest_Squeezes"
 	},
 	{
 		"name": "Isometric Neck Exercise - Front And Back",
 		"description": "Peso corporal",
-		"photo": "Isometric_Neck_Exercise_-_Front_And_Back"
+		"photo": "Isometric_Neck_Exercise_-_Front_And_Back",
+		"muscle": "traps"
 	},
 	{
 		"name": "Isometric Neck Exercise - Sides",
 		"description": "Peso corporal",
-		"photo": "Isometric_Neck_Exercise_-_Sides"
+		"photo": "Isometric_Neck_Exercise_-_Sides",
+		"muscle": "abs"
 	},
 	{
 		"name": "Isometric Wipers",
@@ -3275,7 +3283,7 @@
 	{
 		"name": "Jerk Balance",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "glutes",
 		"photo": "Jerk_Balance"
 	},
@@ -3304,7 +3312,7 @@
 	{
 		"name": "Kettlebell Arnold Press",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Kettlebell_Arnold_Press",
 		"alias": "Desenvolvimento"
@@ -3348,7 +3356,7 @@
 	{
 		"name": "Kettlebell Pirate Ships",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "abs",
 		"photo": "Kettlebell_Pirate_Ships"
 	},
@@ -3363,14 +3371,14 @@
 	{
 		"name": "Kettlebell Seated Press",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Kettlebell_Seated_Press"
 	},
 	{
 		"name": "Kettlebell Seesaw Press",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Kettlebell_Seesaw_Press"
 	},
@@ -3385,14 +3393,14 @@
 	{
 		"name": "Kettlebell Thruster",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "quads",
 		"photo": "Kettlebell_Thruster"
 	},
 	{
 		"name": "Kettlebell Turkish Get-Up (Lunge style)",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "abs",
 		"photo": "Kettlebell_Turkish_Get-Up_Lunge_style",
 		"alias": "Afundo passada"
@@ -3400,7 +3408,7 @@
 	{
 		"name": "Kettlebell Turkish Get-Up (Squat style)",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "abs",
 		"photo": "Kettlebell_Turkish_Get-Up_Squat_style",
 		"alias": "Agachamento"
@@ -3449,7 +3457,7 @@
 	{
 		"name": "Kneeling Arm Drill",
 		"description": "Peso corporal",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "abs",
 		"photo": "Kneeling_Arm_Drill"
 	},
@@ -3496,12 +3504,12 @@
 		"alias": "Agachamento"
 	},
 	{
-		"name": "Kneeling Single-Arm High Pulley Row",
-		"description": "Polia",
+		"name": "Remada serrote (unilateral com halter)",
+		"description": "Halter · Banco",
 		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Kneeling_Single-Arm_High_Pulley_Row",
-		"alias": "Remada"
+		"alias": "Remada, One-Arm Dumbbell Row, Kneeling Single-Arm High Pulley Row"
 	},
 	{
 		"name": "Kneeling Squat",
@@ -3521,7 +3529,7 @@
 	{
 		"name": "Landmine Linear Jammer",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "abs",
 		"photo": "Landmine_Linear_Jammer"
 	},
@@ -3549,7 +3557,7 @@
 	{
 		"name": "Lateral Raise - With Bands",
 		"description": "Elástico",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"photo": "Lateral_Raise_-_With_Bands",
 		"alias": "Elevação lateral"
 	},
@@ -3563,7 +3571,7 @@
 		"name": "Leg-Over Floor Press",
 		"description": "Kettlebell",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Leg-Over_Floor_Press"
 	},
 	{
@@ -3589,7 +3597,7 @@
 		"name": "Leverage Chest Press",
 		"description": "Máquina",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Leverage_Chest_Press"
 	},
 	{
@@ -3604,14 +3612,13 @@
 		"name": "Leverage Decline Chest Press",
 		"description": "Máquina",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Leverage_Decline_Chest_Press"
 	},
 	{
 		"name": "Leverage High Row",
 		"description": "Máquina",
-		"muscle": "back",
-		"secondary": "lats",
+		"muscle": "lats",
 		"photo": "Leverage_High_Row",
 		"alias": "Remada"
 	},
@@ -3619,7 +3626,7 @@
 		"name": "Leverage Incline Chest Press",
 		"description": "Máquina",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Leverage_Incline_Chest_Press"
 	},
 	{
@@ -3633,7 +3640,7 @@
 	{
 		"name": "Leverage Shoulder Press",
 		"description": "Máquina",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Leverage_Shoulder_Press",
 		"alias": "Desenvolvimento"
@@ -3670,7 +3677,7 @@
 	{
 		"name": "Log Lift",
 		"description": "Equipamento específico do exercício",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "abs",
 		"photo": "Log_Lift"
 	},
@@ -3691,9 +3698,9 @@
 		"name": "Low Cable Crossover",
 		"description": "Polia",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Low_Cable_Crossover",
-		"alias": "Polia cabo"
+		"alias": "Polia cabo, Low Cable Crossover, Crossover na polia baixa"
 	},
 	{
 		"name": "Low Cable Triceps Extension",
@@ -3705,7 +3712,7 @@
 	{
 		"name": "Low Pulley Row To Neck",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "biceps",
 		"photo": "Low_Pulley_Row_To_Neck",
 		"alias": "Remada"
@@ -3755,7 +3762,7 @@
 	{
 		"name": "Lying Cambered Barbell Row",
 		"description": "Barra",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Lying_Cambered_Barbell_Row",
 		"alias": "Remada · Barra"
@@ -3798,12 +3805,14 @@
 	{
 		"name": "Lying Face Down Plate Neck Resistance",
 		"description": "Equipamento específico do exercício",
-		"photo": "Lying_Face_Down_Plate_Neck_Resistance"
+		"photo": "Lying_Face_Down_Plate_Neck_Resistance",
+		"muscle": "traps"
 	},
 	{
 		"name": "Lying Face Up Plate Neck Resistance",
 		"description": "Equipamento específico do exercício",
-		"photo": "Lying_Face_Up_Plate_Neck_Resistance"
+		"photo": "Lying_Face_Up_Plate_Neck_Resistance",
+		"muscle": "traps"
 	},
 	{
 		"name": "Lying Glute",
@@ -3837,7 +3846,7 @@
 	{
 		"name": "Lying One-Arm Lateral Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"photo": "Lying_One-Arm_Lateral_Raise",
 		"alias": "Elevação lateral"
 	},
@@ -3850,7 +3859,7 @@
 	{
 		"name": "Lying Rear Delt Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "rearDelts",
 		"photo": "Lying_Rear_Delt_Raise"
 	},
 	{
@@ -3863,7 +3872,7 @@
 	{
 		"name": "Lying T-Bar Row",
 		"description": "Máquina",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Lying_T-Bar_Row",
 		"alias": "Remada"
@@ -3892,7 +3901,7 @@
 	{
 		"name": "Machine Shoulder (Military) Press",
 		"description": "Máquina",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Machine_Shoulder_Military_Press",
 		"alias": "Máquina"
@@ -3908,41 +3917,41 @@
 		"name": "Medicine Ball Chest Pass",
 		"description": "Medicine ball",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Medicine_Ball_Chest_Pass"
 	},
 	{
 		"name": "Medicine Ball Full Twist",
 		"description": "Medicine ball",
 		"muscle": "abs",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Medicine_Ball_Full_Twist"
 	},
 	{
 		"name": "Medicine Ball Scoop Throw",
 		"description": "Medicine ball",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "abs",
 		"photo": "Medicine_Ball_Scoop_Throw"
 	},
 	{
 		"name": "Middle Back Shrug",
 		"description": "Halteres",
-		"muscle": "back",
+		"muscle": "traps",
 		"photo": "Middle_Back_Shrug",
 		"alias": "Encolhimento"
 	},
 	{
 		"name": "Middle Back Stretch",
 		"description": "Peso corporal",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "abs",
 		"photo": "Middle_Back_Stretch"
 	},
 	{
 		"name": "Mixed Grip Chin",
 		"description": "Equipamento específico do exercício",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Mixed_Grip_Chin"
 	},
@@ -4011,13 +4020,14 @@
 	{
 		"name": "Neck-SMR",
 		"description": "Equipamento específico do exercício",
-		"photo": "Neck-SMR"
+		"photo": "Neck-SMR",
+		"muscle": "abs"
 	},
 	{
 		"name": "Neck Press",
 		"description": "Barra",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Neck_Press"
 	},
 	{
@@ -4056,7 +4066,7 @@
 		"name": "Remada unilateral com halter",
 		"description": "Halteres",
 		"alias": "One-Arm Dumbbell Row",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "One-Arm_Dumbbell_Row"
 	},
@@ -4077,7 +4087,7 @@
 	{
 		"name": "One-Arm Incline Lateral Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"photo": "One-Arm_Incline_Lateral_Raise",
 		"alias": "Elevação lateral"
 	},
@@ -4091,7 +4101,7 @@
 	{
 		"name": "One-Arm Kettlebell Clean and Jerk",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "One-Arm_Kettlebell_Clean_and_Jerk"
 	},
 	{
@@ -4104,14 +4114,14 @@
 	{
 		"name": "One-Arm Kettlebell Jerk",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "calves",
 		"photo": "One-Arm_Kettlebell_Jerk"
 	},
 	{
 		"name": "One-Arm Kettlebell Military Press To The Side",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "One-Arm_Kettlebell_Military_Press_To_The_Side",
 		"alias": "Desenvolvimento"
@@ -4119,21 +4129,21 @@
 	{
 		"name": "One-Arm Kettlebell Para Press",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "One-Arm_Kettlebell_Para_Press"
 	},
 	{
 		"name": "One-Arm Kettlebell Push Press",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "calves",
 		"photo": "One-Arm_Kettlebell_Push_Press"
 	},
 	{
 		"name": "One-Arm Kettlebell Row",
 		"description": "Kettlebell",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "One-Arm_Kettlebell_Row",
 		"alias": "Remada"
@@ -4141,21 +4151,21 @@
 	{
 		"name": "One-Arm Kettlebell Snatch",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "calves",
 		"photo": "One-Arm_Kettlebell_Snatch"
 	},
 	{
 		"name": "One-Arm Kettlebell Split Jerk",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "glutes",
 		"photo": "One-Arm_Kettlebell_Split_Jerk"
 	},
 	{
 		"name": "One-Arm Kettlebell Split Snatch",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "hamstrings",
 		"photo": "One-Arm_Kettlebell_Split_Snatch"
 	},
@@ -4169,7 +4179,7 @@
 	{
 		"name": "One-Arm Long Bar Row",
 		"description": "Barra",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "One-Arm_Long_Bar_Row",
 		"alias": "Remada"
@@ -4206,16 +4216,16 @@
 	{
 		"name": "One-Arm Side Laterals",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"photo": "One-Arm_Side_Laterals"
 	},
 	{
-		"name": "One-Legged Cable Kickback",
-		"description": "Polia",
+		"name": "Coice para glúteo na polia",
+		"description": "Polia · Tornozeleira",
 		"muscle": "glutes",
 		"secondary": "hamstrings",
 		"photo": "One-Legged_Cable_Kickback",
-		"alias": "Coice · Polia cabo"
+		"alias": "Coice · Polia cabo, Cable Glute Kickback, One-Legged Cable Kickback"
 	},
 	{
 		"name": "One Arm Against Wall",
@@ -4226,7 +4236,7 @@
 	{
 		"name": "One Arm Chin-Up",
 		"description": "Equipamento específico do exercício",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "One_Arm_Chin-Up",
 		"alias": "Barra fixa"
@@ -4235,7 +4245,7 @@
 		"name": "One Arm Dumbbell Bench Press",
 		"description": "Halteres",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "One_Arm_Dumbbell_Bench_Press",
 		"alias": "Supino · Halter"
 	},
@@ -4480,14 +4490,14 @@
 		"name": "Plyo Kettlebell Pushups",
 		"description": "Kettlebell",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Plyo_Kettlebell_Pushups"
 	},
 	{
 		"name": "Plyo Push-up",
 		"description": "Peso corporal",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Plyo_Push-up"
 	},
 	{
@@ -4520,7 +4530,7 @@
 	{
 		"name": "Power Partials",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Power_Partials"
 	},
 	{
@@ -4606,27 +4616,27 @@
 		"name": "Push-Ups With Feet Elevated",
 		"description": "Peso corporal",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Push-Ups_With_Feet_Elevated"
 	},
 	{
 		"name": "Push-Ups With Feet On An Exercise Ball",
 		"description": "Bola suíça",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Push-Ups_With_Feet_On_An_Exercise_Ball"
 	},
 	{
 		"name": "Push Press",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "quads",
 		"photo": "Push_Press"
 	},
 	{
 		"name": "Push Press - Behind the Neck",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "calves",
 		"photo": "Push_Press_-_Behind_the_Neck"
 	},
@@ -4642,14 +4652,14 @@
 		"name": "Pushups (Close and Wide Hand Positions)",
 		"description": "Peso corporal",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Pushups_Close_and_Wide_Hand_Positions"
 	},
 	{
 		"name": "Pyramid",
 		"description": "Bola suíça",
 		"muscle": "lumbar",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Pyramid"
 	},
 	{
@@ -4674,7 +4684,7 @@
 	{
 		"name": "Rack Delivery",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "forearms",
 		"photo": "Rack_Delivery"
 	},
@@ -4708,7 +4718,7 @@
 	{
 		"name": "Return Push from Stance",
 		"description": "Medicine ball",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "chest",
 		"photo": "Return_Push_from_Stance"
 	},
@@ -4784,23 +4794,24 @@
 		"alias": "Abdominal"
 	},
 	{
-		"name": "Reverse Flyes",
-		"description": "Halteres",
-		"muscle": "shoulders",
+		"name": "Crucifixo invertido na máquina",
+		"description": "Máquina · Deltoide posterior",
+		"muscle": "rearDelts",
 		"photo": "Reverse_Flyes",
-		"alias": "Crucifixo · Crucifixo invertido"
+		"alias": "Crucifixo · Crucifixo invertido, Machine Reverse Fly, Reverse Flyes",
+		"secondary": "traps"
 	},
 	{
 		"name": "Reverse Flyes With External Rotation",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "rearDelts",
 		"photo": "Reverse_Flyes_With_External_Rotation",
 		"alias": "Crucifixo · Crucifixo invertido"
 	},
 	{
 		"name": "Reverse Grip Bent-Over Rows",
 		"description": "Barra",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Reverse_Grip_Bent-Over_Rows"
 	},
@@ -4822,7 +4833,7 @@
 	{
 		"name": "Reverse Machine Flyes",
 		"description": "Máquina",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Reverse_Machine_Flyes",
 		"alias": "Crucifixo · Máquina"
 	},
@@ -4844,7 +4855,7 @@
 	{
 		"name": "Rhomboids-SMR",
 		"description": "Rolo de espuma",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "traps",
 		"photo": "Rhomboids-SMR"
 	},
@@ -4938,7 +4949,7 @@
 	{
 		"name": "Round The World Shoulder Stretch",
 		"description": "Equipamento específico do exercício",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "biceps",
 		"photo": "Round_The_World_Shoulder_Stretch"
 	},
@@ -4966,7 +4977,7 @@
 	{
 		"name": "Abdominal rotação russa",
 		"description": "Peso corporal",
-		"alias": "Russian Twist",
+		"alias": "Russian Twist, Giro russo (Russian Twist)",
 		"muscle": "abs",
 		"secondary": "lumbar",
 		"photo": "Russian_Twist"
@@ -5009,7 +5020,7 @@
 	{
 		"name": "Seated Barbell Military Press",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Seated_Barbell_Military_Press",
 		"alias": "Desenvolvimento · Barra"
@@ -5031,7 +5042,7 @@
 	{
 		"name": "Seated Bent-Over Rear Delt Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "rearDelts",
 		"photo": "Seated_Bent-Over_Rear_Delt_Raise"
 	},
 	{
@@ -5051,7 +5062,7 @@
 	{
 		"name": "Seated Cable Rows",
 		"description": "Polia",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Seated_Cable_Rows",
 		"alias": "Polia cabo"
@@ -5059,7 +5070,7 @@
 	{
 		"name": "Seated Cable Shoulder Press",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Seated_Cable_Shoulder_Press",
 		"alias": "Desenvolvimento · Polia cabo"
@@ -5110,7 +5121,7 @@
 	{
 		"name": "Seated Dumbbell Press",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Seated_Dumbbell_Press",
 		"alias": "Halter"
@@ -5131,7 +5142,7 @@
 	{
 		"name": "Seated Front Deltoid",
 		"description": "Peso corporal",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "chest",
 		"photo": "Seated_Front_Deltoid"
 	},
@@ -5167,7 +5178,8 @@
 	{
 		"name": "Seated Head Harness Neck Resistance",
 		"description": "Equipamento específico do exercício",
-		"photo": "Seated_Head_Harness_Neck_Resistance"
+		"photo": "Seated_Head_Harness_Neck_Resistance",
+		"muscle": "abs"
 	},
 	{
 		"name": "Seated Leg Tucks",
@@ -5192,7 +5204,7 @@
 	{
 		"name": "Seated One-arm Cable Pulley Rows",
 		"description": "Polia",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Seated_One-arm_Cable_Pulley_Rows",
 		"alias": "Polia cabo"
@@ -5220,7 +5232,7 @@
 	{
 		"name": "Seated Side Lateral Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"photo": "Seated_Side_Lateral_Raise",
 		"alias": "Elevação lateral"
 	},
@@ -5241,7 +5253,7 @@
 	{
 		"name": "See-Saw Press (Alternating Side Press)",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "abs",
 		"photo": "See-Saw_Press_Alternating_Side_Press"
 	},
@@ -5256,14 +5268,14 @@
 	{
 		"name": "Shoulder Circles",
 		"description": "Peso corporal",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "traps",
 		"photo": "Shoulder_Circles"
 	},
 	{
 		"name": "Shoulder Press - With Bands",
 		"description": "Elástico",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Shoulder_Press_-_With_Bands",
 		"alias": "Desenvolvimento"
@@ -5271,14 +5283,14 @@
 	{
 		"name": "Shoulder Raise",
 		"description": "Peso corporal",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "lats",
 		"photo": "Shoulder_Raise"
 	},
 	{
 		"name": "Shoulder Stretch",
 		"description": "Peso corporal",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Shoulder_Stretch"
 	},
 	{
@@ -5291,7 +5303,7 @@
 		"name": "Side Bridge",
 		"description": "Peso corporal",
 		"muscle": "abs",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Side_Bridge"
 	},
 	{
@@ -5310,7 +5322,7 @@
 	{
 		"name": "Side Laterals to Front Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"secondary": "traps",
 		"photo": "Side_Laterals_to_Front_Raise",
 		"alias": "Elevação frontal"
@@ -5331,7 +5343,8 @@
 	{
 		"name": "Side Neck Stretch",
 		"description": "Peso corporal",
-		"photo": "Side_Neck_Stretch"
+		"photo": "Side_Neck_Stretch",
+		"muscle": "abs"
 	},
 	{
 		"name": "Side Standing Long Jump",
@@ -5350,7 +5363,7 @@
 	{
 		"name": "Side Wrist Pull",
 		"description": "Peso corporal",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "forearms",
 		"photo": "Side_Wrist_Pull",
 		"alias": "Punho"
@@ -5372,7 +5385,7 @@
 	{
 		"name": "Single-Arm Linear Jammer",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "chest",
 		"photo": "Single-Arm_Linear_Jammer"
 	},
@@ -5380,7 +5393,7 @@
 		"name": "Single-Arm Push-Up",
 		"description": "Peso corporal",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Single-Arm_Push-Up"
 	},
 	{
@@ -5428,7 +5441,7 @@
 	{
 		"name": "Single Dumbbell Raise",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "forearms",
 		"photo": "Single_Dumbbell_Raise",
 		"alias": "Halter"
@@ -5479,7 +5492,7 @@
 	{
 		"name": "Sled Overhead Backward Walk",
 		"description": "Equipamento específico do exercício",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "calves",
 		"photo": "Sled_Overhead_Backward_Walk"
 	},
@@ -5500,14 +5513,14 @@
 	{
 		"name": "Sled Reverse Flye",
 		"description": "Equipamento específico do exercício",
-		"muscle": "shoulders",
+		"muscle": "rearDelts",
 		"photo": "Sled_Reverse_Flye",
 		"alias": "Crucifixo invertido"
 	},
 	{
 		"name": "Sled Row",
 		"description": "Equipamento específico do exercício",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Sled_Row",
 		"alias": "Remada"
@@ -5522,7 +5535,7 @@
 	{
 		"name": "Smith Incline Shoulder Raise",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "chest",
 		"photo": "Smith_Incline_Shoulder_Raise",
 		"alias": "Smith"
@@ -5531,7 +5544,7 @@
 		"name": "Smith Machine Behind the Back Shrug",
 		"description": "Máquina",
 		"muscle": "traps",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Smith_Machine_Behind_the_Back_Shrug",
 		"alias": "Encolhimento · Máquina · Smith"
 	},
@@ -5540,13 +5553,13 @@
 		"description": "Máquina",
 		"alias": "Smith Machine Bench Press",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Smith_Machine_Bench_Press"
 	},
 	{
 		"name": "Smith Machine Bent Over Row",
 		"description": "Máquina",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Smith_Machine_Bent_Over_Row",
 		"alias": "Remada · Máquina · Smith"
@@ -5570,7 +5583,7 @@
 		"name": "Smith Machine Decline Press",
 		"description": "Máquina",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Smith_Machine_Decline_Press",
 		"alias": "Máquina · Smith"
 	},
@@ -5593,7 +5606,7 @@
 		"name": "Smith Machine Incline Bench Press",
 		"description": "Máquina",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Smith_Machine_Incline_Bench_Press",
 		"alias": "Supino · Máquina · Smith"
 	},
@@ -5608,7 +5621,7 @@
 	{
 		"name": "Smith Machine One-Arm Upright Row",
 		"description": "Máquina",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"secondary": "biceps",
 		"photo": "Smith_Machine_One-Arm_Upright_Row",
 		"alias": "Remada · Máquina · Smith"
@@ -5616,7 +5629,7 @@
 	{
 		"name": "Smith Machine Overhead Shoulder Press",
 		"description": "Máquina",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Smith_Machine_Overhead_Shoulder_Press",
 		"alias": "Desenvolvimento · Máquina · Smith"
@@ -5758,8 +5771,7 @@
 	{
 		"name": "Spinal Stretch",
 		"description": "Equipamento específico do exercício",
-		"muscle": "back",
-		"secondary": "lats",
+		"muscle": "lats",
 		"photo": "Spinal_Stretch"
 	},
 	{
@@ -5791,12 +5803,12 @@
 		"photo": "Split_Snatch"
 	},
 	{
-		"name": "Split Squat with Dumbbells",
-		"description": "Halteres",
+		"name": "Agachamento búlgaro com halteres",
+		"description": "Halteres · Unilateral",
 		"muscle": "quads",
 		"secondary": "glutes",
 		"photo": "Split_Squat_with_Dumbbells",
-		"alias": "Agachamento · Agachamento búlgaro"
+		"alias": "Agachamento · Agachamento búlgaro, Bulgarian Split Squat, Split Squat with Dumbbells"
 	},
 	{
 		"name": "Alternating Split Squat Jumps",
@@ -5855,7 +5867,7 @@
 	{
 		"name": "Standing Alternating Dumbbell Press",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Standing_Alternating_Dumbbell_Press",
 		"alias": "Halter"
@@ -5870,7 +5882,7 @@
 	{
 		"name": "Standing Barbell Press Behind Neck",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Standing_Barbell_Press_Behind_Neck",
 		"alias": "Barra"
@@ -5879,7 +5891,7 @@
 		"name": "Standing Bent-Over One-Arm Dumbbell Triceps Extension",
 		"description": "Halteres",
 		"muscle": "triceps",
-		"secondary": "shoulders",
+		"secondary": "rearDelts",
 		"photo": "Standing_Bent-Over_One-Arm_Dumbbell_Triceps_Extension",
 		"alias": "Tríceps · Halter"
 	},
@@ -5907,7 +5919,7 @@
 	{
 		"name": "Standing Bradford Press",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Standing_Bradford_Press"
 	},
@@ -5915,7 +5927,7 @@
 		"name": "Standing Cable Chest Press",
 		"description": "Polia",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Standing_Cable_Chest_Press",
 		"alias": "Polia cabo"
 	},
@@ -5923,7 +5935,7 @@
 		"name": "Standing Cable Lift",
 		"description": "Polia",
 		"muscle": "abs",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Standing_Cable_Lift",
 		"alias": "Polia cabo"
 	},
@@ -5931,7 +5943,7 @@
 		"name": "Standing Cable Wood Chop",
 		"description": "Polia",
 		"muscle": "abs",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Standing_Cable_Wood_Chop",
 		"alias": "Polia cabo"
 	},
@@ -5953,7 +5965,7 @@
 	{
 		"name": "Standing Dumbbell Press",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Standing_Dumbbell_Press",
 		"alias": "Halter"
@@ -5969,7 +5981,7 @@
 	{
 		"name": "Standing Dumbbell Straight-Arm Front Delt Raise Above Head",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Standing_Dumbbell_Straight-Arm_Front_Delt_Raise_Above_Head",
 		"alias": "Halter"
 	},
@@ -5997,7 +6009,7 @@
 	{
 		"name": "Standing Front Barbell Raise Over Head",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"photo": "Standing_Front_Barbell_Raise_Over_Head",
 		"alias": "Barra"
 	},
@@ -6059,7 +6071,7 @@
 	{
 		"name": "Standing Low-Pulley Deltoid Raise",
 		"description": "Polia",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "forearms",
 		"photo": "Standing_Low-Pulley_Deltoid_Raise"
 	},
@@ -6074,7 +6086,7 @@
 	{
 		"name": "Standing Military Press",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Standing_Military_Press",
 		"alias": "Desenvolvimento"
@@ -6112,14 +6124,14 @@
 		"name": "Standing Overhead Barbell Triceps Extension",
 		"description": "Barra",
 		"muscle": "triceps",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Standing_Overhead_Barbell_Triceps_Extension",
 		"alias": "Tríceps · Barra"
 	},
 	{
 		"name": "Standing Palm-In One-Arm Dumbbell Press",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Standing_Palm-In_One-Arm_Dumbbell_Press",
 		"alias": "Halter"
@@ -6127,7 +6139,7 @@
 	{
 		"name": "Standing Palms-In Dumbbell Press",
 		"description": "Halteres",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Standing_Palms-In_Dumbbell_Press",
 		"alias": "Halter"
@@ -6176,7 +6188,7 @@
 	{
 		"name": "Standing Two-Arm Overhead Throw",
 		"description": "Medicine ball",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "chest",
 		"photo": "Standing_Two-Arm_Overhead_Throw"
 	},
@@ -6234,14 +6246,14 @@
 	{
 		"name": "Straight Bar Bench Mid Rows",
 		"description": "Barra",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Straight_Bar_Bench_Mid_Rows"
 	},
 	{
 		"name": "Straight Raises on Incline Bench",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "traps",
 		"photo": "Straight_Raises_on_Incline_Bench"
 	},
@@ -6255,7 +6267,7 @@
 	{
 		"name": "Levantamento terra sumô",
 		"description": "Barra",
-		"alias": "Sumo Deadlift",
+		"alias": "Sumo Deadlift, Sumo Squat Deadlift, Agachamento sumô com barra",
 		"muscle": "hamstrings",
 		"secondary": "adductors",
 		"photo": "Sumo_Deadlift"
@@ -6308,7 +6320,7 @@
 		"name": "Suspended Push-Up",
 		"description": "Equipamento específico do exercício",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Suspended_Push-Up"
 	},
 	{
@@ -6321,7 +6333,7 @@
 	{
 		"name": "Suspended Row",
 		"description": "Equipamento específico do exercício",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Suspended_Row",
 		"alias": "Remada"
@@ -6344,7 +6356,7 @@
 	{
 		"name": "T-Bar Row with Handle",
 		"description": "Barra",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "T-Bar_Row_with_Handle",
 		"alias": "Remada"
@@ -6412,17 +6424,17 @@
 		"alias": "Levantamento terra"
 	},
 	{
-		"name": "Tricep Dumbbell Kickback",
-		"description": "Halteres",
+		"name": "Tríceps coice com halter",
+		"description": "Halter · Unilateral",
 		"muscle": "triceps",
 		"photo": "Tricep_Dumbbell_Kickback",
-		"alias": "Tríceps · Coice · Halter"
+		"alias": "Tríceps · Coice · Halter, Tricep Dumbbell Kickback"
 	},
 	{
 		"name": "Tricep Side Stretch",
 		"description": "Peso corporal",
 		"muscle": "triceps",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Tricep_Side_Stretch",
 		"alias": "Tríceps"
 	},
@@ -6472,21 +6484,21 @@
 	{
 		"name": "Two-Arm Kettlebell Clean",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "calves",
 		"photo": "Two-Arm_Kettlebell_Clean"
 	},
 	{
 		"name": "Two-Arm Kettlebell Jerk",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "calves",
 		"photo": "Two-Arm_Kettlebell_Jerk"
 	},
 	{
 		"name": "Two-Arm Kettlebell Military Press",
 		"description": "Kettlebell",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "triceps",
 		"photo": "Two-Arm_Kettlebell_Military_Press",
 		"alias": "Desenvolvimento"
@@ -6494,7 +6506,7 @@
 	{
 		"name": "Two-Arm Kettlebell Row",
 		"description": "Kettlebell",
-		"muscle": "back",
+		"muscle": "lats",
 		"secondary": "biceps",
 		"photo": "Two-Arm_Kettlebell_Row",
 		"alias": "Remada"
@@ -6517,13 +6529,13 @@
 	{
 		"name": "Upper Back Stretch",
 		"description": "Peso corporal",
-		"muscle": "back",
+		"muscle": "lats",
 		"photo": "Upper_Back_Stretch"
 	},
 	{
 		"name": "Upright Barbell Row",
 		"description": "Barra",
-		"muscle": "shoulders",
+		"muscle": "sideDelts",
 		"secondary": "traps",
 		"photo": "Upright_Barbell_Row",
 		"alias": "Remada · Barra"
@@ -6532,7 +6544,7 @@
 		"name": "Upright Cable Row",
 		"description": "Polia",
 		"muscle": "traps",
-		"secondary": "shoulders",
+		"secondary": "sideDelts",
 		"photo": "Upright_Cable_Row",
 		"alias": "Remada · Polia cabo"
 	},
@@ -6540,14 +6552,14 @@
 		"name": "Upright Row - With Bands",
 		"description": "Elástico",
 		"muscle": "traps",
-		"secondary": "shoulders",
+		"secondary": "sideDelts",
 		"photo": "Upright_Row_-_With_Bands",
 		"alias": "Remada"
 	},
 	{
 		"name": "Upward Stretch",
 		"description": "Peso corporal",
-		"muscle": "shoulders",
+		"muscle": "frontDelts",
 		"secondary": "chest",
 		"photo": "Upward_Stretch"
 	},
@@ -6650,7 +6662,7 @@
 		"name": "Wide-Grip Barbell Bench Press",
 		"description": "Barra",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Wide-Grip_Barbell_Bench_Press",
 		"alias": "Supino · Barra"
 	},
@@ -6658,7 +6670,7 @@
 		"name": "Wide-Grip Decline Barbell Bench Press",
 		"description": "Barra",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Wide-Grip_Decline_Barbell_Bench_Press",
 		"alias": "Supino · Barra"
 	},
@@ -6666,7 +6678,7 @@
 		"name": "Wide-Grip Decline Barbell Pullover",
 		"description": "Barra",
 		"muscle": "chest",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Wide-Grip_Decline_Barbell_Pullover",
 		"alias": "Pullover · Barra"
 	},
@@ -6739,7 +6751,7 @@
 		"name": "Wrist Roller",
 		"description": "Equipamento específico do exercício",
 		"muscle": "forearms",
-		"secondary": "shoulders",
+		"secondary": "frontDelts",
 		"photo": "Wrist_Roller",
 		"alias": "Punho · Abdominal"
 	},
@@ -6779,281 +6791,5 @@
 		"secondary": "forearms",
 		"photo": "Zottman_Preacher_Curl",
 		"alias": "Rosca · Scott"
-	},
-	{
-		"name": "Agachamento búlgaro com halteres",
-		"description": "Halteres · Unilateral",
-		"alias": "Bulgarian Split Squat",
-		"muscle": "quads",
-		"secondary": "glutes",
-		"photo": "Split_Squat_with_Dumbbells"
-	},
-	{
-		"name": "Agachamento sumô com barra",
-		"description": "Barra · Pés afastados",
-		"alias": "Sumo Squat Deadlift",
-		"muscle": "adductors",
-		"secondary": "glutes",
-		"photo": "Sumo_Deadlift"
-	},
-	{
-		"name": "Passada / Avanço com halteres",
-		"description": "Halteres · Caminhando",
-		"alias": "Walking Lunge",
-		"muscle": "quads",
-		"secondary": "glutes",
-		"photo": "Bodyweight_Walking_Lunge"
-	},
-	{
-		"name": "Passada com barra",
-		"description": "Barra · Avanço",
-		"alias": "Barbell Walking Lunge",
-		"muscle": "quads",
-		"secondary": "glutes",
-		"photo": "Barbell_Walking_Lunge"
-	},
-	{
-		"name": "Panturrilha sentado",
-		"description": "Máquina · Sóleo",
-		"alias": "Seated Calf Raise",
-		"muscle": "calves",
-		"video": "seated-calf-raise",
-		"photo": "Seated_Calf_Raise"
-	},
-	{
-		"name": "Panturrilha burro",
-		"description": "Máquina · Apoio de quadril",
-		"alias": "Donkey Calf Raise",
-		"muscle": "calves",
-		"video": "donkey-calf-raise",
-		"photo": "Donkey_Calf_Raises"
-	},
-	{
-		"name": "Ponte para glúteos no solo",
-		"description": "Peso corporal · Solo",
-		"alias": "Glute Bridge",
-		"muscle": "glutes",
-		"secondary": "hamstrings",
-		"video": "bodyweight-glute-bridge"
-	},
-	{
-		"name": "Ponte para glúteos com barra",
-		"description": "Barra · Solo",
-		"alias": "Barbell Glute Bridge",
-		"muscle": "glutes",
-		"secondary": "hamstrings",
-		"photo": "Barbell_Glute_Bridge"
-	},
-	{
-		"name": "Coice para glúteo na polia",
-		"description": "Polia · Tornozeleira",
-		"alias": "Cable Glute Kickback",
-		"muscle": "glutes",
-		"photo": "One-Legged_Cable_Kickback"
-	},
-	{
-		"name": "Supino declinado com barra",
-		"description": "Barra · Banco declinado",
-		"alias": "Decline Barbell Bench Press",
-		"muscle": "chest",
-		"secondary": "triceps",
-		"photo": "Decline_Barbell_Bench_Press"
-	},
-	{
-		"name": "Crossover na polia alta",
-		"description": "Polia dupla · Peitoral",
-		"alias": "Cable Crossover",
-		"muscle": "chest",
-		"secondary": "frontDelts",
-		"photo": "Cable_Crossover"
-	},
-	{
-		"name": "Crossover na polia baixa",
-		"description": "Polia baixa · Peitoral superior",
-		"alias": "Low Cable Crossover",
-		"muscle": "chest",
-		"secondary": "frontDelts",
-		"photo": "Low_Cable_Crossover"
-	},
-	{
-		"name": "Crucifixo reto na polia",
-		"description": "Polia · Banco reto",
-		"alias": "Flat Bench Cable Flyes",
-		"muscle": "chest",
-		"secondary": "frontDelts",
-		"photo": "Flat_Bench_Cable_Flyes"
-	},
-	{
-		"name": "Crucifixo inclinado na polia",
-		"description": "Polia · Banco inclinado",
-		"alias": "Incline Cable Flye",
-		"muscle": "chest",
-		"secondary": "frontDelts",
-		"photo": "Incline_Cable_Flye"
-	},
-	{
-		"name": "Pullover com halter",
-		"description": "Halter · Banco reto",
-		"alias": "Bent-Arm Dumbbell Pullover",
-		"muscle": "lats",
-		"secondary": "chest",
-		"photo": "Bent-Arm_Dumbbell_Pullover"
-	},
-	{
-		"name": "Pullover com barra",
-		"description": "Barra · Banco reto",
-		"alias": "Bent-Arm Barbell Pullover",
-		"muscle": "lats",
-		"secondary": "chest",
-		"photo": "Bent-Arm_Barbell_Pullover"
-	},
-	{
-		"name": "Remada cavalinho (barra T)",
-		"description": "Máquina / Barra T",
-		"alias": "T-Bar Row",
-		"muscle": "lats",
-		"secondary": "rearDelts",
-		"video": "machine-t-bar-row"
-	},
-	{
-		"name": "Remada serrote (unilateral com halter)",
-		"description": "Halter · Banco",
-		"alias": "One-Arm Dumbbell Row",
-		"muscle": "lats",
-		"secondary": "biceps",
-		"photo": "Kneeling_Single-Arm_High_Pulley_Row"
-	},
-	{
-		"name": "Puxada fechada na polia",
-		"description": "Polia · Pegada supinada/neutra",
-		"alias": "Close-Grip Lat Pulldown",
-		"muscle": "lats",
-		"secondary": "biceps",
-		"photo": "Close-Grip_Front_Lat_Pulldown"
-	},
-	{
-		"name": "Extensão lombar (banco romano)",
-		"description": "Banco romano · Lombar",
-		"alias": "Hyperextension Back Extension",
-		"muscle": "lumbar",
-		"secondary": "glutes",
-		"video": "hyperextension",
-		"photo": "Hyperextensions_Back_Extensions"
-	},
-	{
-		"name": "Crucifixo invertido na máquina",
-		"description": "Máquina · Deltoide posterior",
-		"alias": "Machine Reverse Fly",
-		"muscle": "rearDelts",
-		"secondary": "traps",
-		"video": "machine-reverse-fly",
-		"photo": "Reverse_Flyes"
-	},
-	{
-		"name": "Crucifixo invertido com halteres",
-		"description": "Halteres · Tronco inclinado",
-		"alias": "Bent-Over Dumbbell Reverse Fly",
-		"muscle": "rearDelts",
-		"secondary": "traps",
-		"video": "bent-over-dumbbell-reverse-fly"
-	},
-	{
-		"name": "Remada alta com barra",
-		"description": "Barra · Trapézio e ombros",
-		"alias": "Barbell Upright Row",
-		"muscle": "traps",
-		"secondary": "sideDelts",
-		"video": "barbell-upright-row"
-	},
-	{
-		"name": "Encolhimento na polia",
-		"description": "Polia baixa · Trapézio",
-		"alias": "Cable Shrug",
-		"muscle": "traps",
-		"video": "cable-shrug",
-		"photo": "Cable_Shrugs"
-	},
-	{
-		"name": "Rosca concentrada com halter",
-		"description": "Halter · Sentado",
-		"alias": "Concentration Curl",
-		"muscle": "biceps",
-		"photo": "Concentration_Curls"
-	},
-	{
-		"name": "Rosca punho com halter",
-		"description": "Halter · Antebraço",
-		"alias": "Dumbbell Wrist Curl",
-		"muscle": "forearms",
-		"video": "dumbbell-wrist-curl"
-	},
-	{
-		"name": "Rosca punho inversa com barra",
-		"description": "Barra · Extensores",
-		"alias": "Reverse Barbell Wrist Curl",
-		"muscle": "forearms",
-		"video": "reverse-barbell-wrist-curl"
-	},
-	{
-		"name": "Tríceps banco (mergulho)",
-		"description": "Banco · Peso corporal",
-		"alias": "Tricep Bench Dip",
-		"muscle": "triceps",
-		"secondary": "frontDelts",
-		"video": "tricep-bench-dip",
-		"photo": "Bench_Dips"
-	},
-	{
-		"name": "Tríceps francês na polia (corda)",
-		"description": "Polia · Acima da cabeça",
-		"alias": "Cable Rope Overhead Triceps Extension",
-		"muscle": "triceps",
-		"photo": "Cable_Rope_Overhead_Triceps_Extension"
-	},
-	{
-		"name": "Tríceps coice com halter",
-		"description": "Halter · Unilateral",
-		"alias": "Tricep Dumbbell Kickback",
-		"muscle": "triceps",
-		"photo": "Tricep_Dumbbell_Kickback"
-	},
-	{
-		"name": "Abdominal na polia (cabo)",
-		"description": "Polia alta · Ajoelhado",
-		"alias": "Cable Crunch",
-		"muscle": "abs",
-		"video": "cable-crunch",
-		"photo": "Cable_Crunch"
-	},
-	{
-		"name": "Abdominal infra (elevação de pernas)",
-		"description": "Solo ou banco · Infra",
-		"alias": "Lying Leg Raise",
-		"muscle": "abs",
-		"video": "lying-floor-leg-raise",
-		"photo": "Flat_Bench_Lying_Leg_Raise"
-	},
-	{
-		"name": "Abdominal na barra fixa",
-		"description": "Barra fixa · Suspenso",
-		"alias": "Hanging Leg Raise",
-		"muscle": "abs",
-		"secondary": "forearms",
-		"photo": "Hanging_Leg_Raise"
-	},
-	{
-		"name": "Roda abdominal (Ab Roller)",
-		"description": "Roda · Core completo",
-		"alias": "Ab Roller",
-		"muscle": "abs",
-		"secondary": "lats",
-		"photo": "Ab_Roller"
-	},
-	{
-		"name": "Giro russo (Russian Twist)",
-		"description": "Peso corporal ou anilha · Oblíquos",
-		"alias": "Russian Twist",
-		"muscle": "abs",
-		"photo": "Russian_Twist"
 	}
 ]

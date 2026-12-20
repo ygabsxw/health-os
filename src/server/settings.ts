@@ -3,6 +3,7 @@ import { loadAiState } from "../db/ai.ts";
 import type { Database } from "../db/connection.ts";
 import { status } from "../db/records.ts";
 import {
+	deleteBodyMeasurement,
 	loadSettings,
 	saveBodyMeasurement,
 	saveUserSettings,
@@ -96,6 +97,12 @@ export async function settingsHandler(
 						),
 					};
 				}
+				if (command.kind === "delete_measurement") {
+					return {
+						kind: "delete_measurement" as const,
+						...(await deleteBodyMeasurement(q, owner, command.id)),
+					};
+				}
 				return {
 					kind: "measurement" as const,
 					measurement: await saveBodyMeasurement(q, owner, command),
@@ -120,6 +127,8 @@ export async function exportHandler(
 		const owner = await session();
 		if (!owner) throw new HttpError(401);
 		if (request.method !== "GET") throw new HttpError(405);
+		if (request.headers.get("sec-fetch-site") === "cross-site")
+			throw new HttpError(403);
 		exportLimit();
 		const url = new URL(request.url);
 		const { format } = exportQuery.parse(Object.fromEntries(url.searchParams));
@@ -257,8 +266,9 @@ export async function exportHandler(
 
 		if (format === "csv") {
 			const escapeCsv = (v: unknown) => {
-				const s = String(v ?? "");
-				return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+				const raw = String(v ?? "");
+				const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+				return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 			};
 			const lines = ["category,day,metric,value,unit,quality"];
 			for (const s of bundle.samples) {

@@ -1,6 +1,20 @@
 import { authClient, clearSession } from "@/server/auth";
-import { trustedRequest } from "@/server/security";
+import {
+	clientKey,
+	HttpError,
+	limiter,
+	trustedRequest,
+} from "@/server/security";
+
+const logoutLimit = limiter(20);
 export async function POST(req: Request) {
+	try {
+		logoutLimit(clientKey(req));
+	} catch (error) {
+		return new Response(null, {
+			status: error instanceof HttpError ? error.status : 429,
+		});
+	}
 	if (!trustedRequest(req)) return new Response(null, { status: 403 });
 	let revoked = false;
 	try {

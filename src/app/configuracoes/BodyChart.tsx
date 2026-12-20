@@ -109,7 +109,7 @@ export function BodyChart({
 			</button>
 			{days.length ? (
 				<>
-					<div style={{ maxWidth: 660, color: "var(--accent, #46ba97)" }}>
+					<div className="body-chart-wrap">
 						<Spark large values={series} label={metric} />
 					</div>
 					<p>

@@ -77,6 +77,20 @@ export function Dashboard({ timezone }: { timezone: string }) {
 	const [notice, setNotice] = useState("");
 	const [focus, setFocus] = useState<Indicator>("recovery");
 	const [light, setLight] = useState(false);
+	useEffect(() => {
+		try {
+			const saved = window.localStorage.getItem("health-os-theme") === "light";
+			if (saved) setLight(true);
+		} catch {}
+	}, []);
+	function toggleLight() {
+		const next = !light;
+		setLight(next);
+		document.documentElement.classList.toggle("daylight", next);
+		try {
+			window.localStorage.setItem("health-os-theme", next ? "light" : "dark");
+		} catch {}
+	}
 	const [memory, setMemory] = useState<Entry | null>(null);
 	const [simulation, setSimulation] = useState<Entry | null>(null);
 	const [syncing, setSyncing] = useState(false);
@@ -176,12 +190,11 @@ export function Dashboard({ timezone }: { timezone: string }) {
 		},
 		[sample, today],
 	);
-	const hasDashboard = Boolean(data);
 	useEffect(() => {
-		if (!sample && !hasDashboard) return;
+		if (sample) return;
 		void loadBriefing(false);
 		return () => briefingActive.current?.abort();
-	}, [loadBriefing, sample, hasDashboard]);
+	}, [loadBriefing, sample]);
 	const last = data?.days.at(-1);
 	const dateKey = last?.day ?? today;
 	const pending = sample ? simulation : memory;
@@ -210,12 +223,24 @@ export function Dashboard({ timezone }: { timezone: string }) {
 		if (sample) setData(example(today, end ?? today, simulation));
 		else void refresh(end);
 	}
-	function navigate(next: Page, day?: string, inspect = false) {
+	function navigate(next: Page, day?: string, inspect = false, push = true) {
 		if (busy) return;
 		setPage(next);
 		setDetail(inspect);
 		setNotice("");
 		const target = day ?? today;
+		if (push && typeof window !== "undefined") {
+			const params = new URLSearchParams();
+			if (next !== "today") params.set("view", next);
+			if (target !== today) params.set("day", target);
+			if (inspect) params.set("detail", "1");
+			const qs = params.toString();
+			window.history.pushState(
+				{ page: next, day: target, detail: inspect },
+				"",
+				qs ? `/?${qs}` : "/",
+			);
+		}
 		if (
 			next === "strain" &&
 			!sample &&
@@ -225,6 +250,31 @@ export function Dashboard({ timezone }: { timezone: string }) {
 		else if (!data || dateKey !== target) load(target);
 		window.scrollTo(0, 0);
 	}
+	useEffect(() => {
+		const onPop = () => {
+			const params = new URLSearchParams(window.location.search);
+			const rawView = params.get("view");
+			const allowed: Page[] = [
+				"today",
+				"recovery",
+				"strain",
+				"sleep",
+				"calendar",
+				"check",
+				"sync",
+			];
+			const nextPage = allowed.includes(rawView as Page)
+				? (rawView as Page)
+				: "today";
+			const day = params.get("day") ?? today;
+			const inspect = params.get("detail") === "1";
+			setPage(nextPage);
+			setDetail(inspect);
+			if (!sample) void refresh(day, nextPage === "strain" ? 90 : 30);
+		};
+		window.addEventListener("popstate", onPop);
+		return () => window.removeEventListener("popstate", onPop);
+	}, [today, sample, refresh]);
 	function toggleDemo() {
 		active.current?.abort();
 		setBusy(false);
@@ -385,7 +435,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						<button
 							type="button"
 							aria-label={light ? "Tema escuro" : "Tema claro"}
-							onClick={() => setLight(!light)}
+							onClick={toggleLight}
 						>
 							<Icon name={light ? "sleep" : "sun"} />
 						</button>
@@ -728,7 +778,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 										</button>
 										<Diary row={row} models={data.models} select={view} />
 										<Battery
-											key={`energy${dateKey}`}
+											key={`energy-${dateKey}-${sample}`}
 											day={dateKey}
 											demo={sample}
 										/>

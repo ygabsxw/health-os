@@ -25,6 +25,7 @@ export function summarize(
 		strain: cardio.strain,
 		sleep: {
 			score,
+			quality: sleep.quality,
 			minutes: sleep.minutes,
 			target: score.target,
 			deep: sleep.deep,

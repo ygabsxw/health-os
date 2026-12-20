@@ -6,7 +6,11 @@ export const viewport = { themeColor: "#0b0e16", viewportFit: "cover" };
 export const metadata = {
 	title: "Health OS",
 	icons: { icon: "/health.svg", apple: "/health-180.png" },
-	appleWebApp: { capable: true, title: "Health OS", statusBarStyle: "default" },
+	appleWebApp: {
+		capable: true,
+		title: "Health OS",
+		statusBarStyle: "black-translucent",
+	},
 	robots: { index: false, follow: false },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {

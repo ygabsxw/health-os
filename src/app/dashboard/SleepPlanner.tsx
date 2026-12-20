@@ -57,6 +57,7 @@ export function SleepPlanner({
 		undefined,
 	);
 	async function save(next: SleepEdit) {
+		setMessage("");
 		setSaving(true);
 		try {
 			const res = await fetch("/api/sleep", {
@@ -64,6 +65,10 @@ export function SleepPlanner({
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(next),
 			});
+			if (res.status === 401) {
+				window.location.assign("/");
+				return;
+			}
 			if (!res.ok) {
 				setMessage(
 					res.status === 409
@@ -118,23 +123,15 @@ export function SleepPlanner({
 					<Spark
 						large
 						label="Mínimas de FC a cada cinco minutos"
-						values={Array.from(
-							{
-								length:
-									1 +
-									Math.round(
-										(Date.parse(heart.at(-1)?.at ?? nadir.at) -
-											Date.parse(heart[0]?.at ?? nadir.at)) /
-											300000,
-									),
-							},
-							(_, i) =>
-								heart.find(
-									(h) =>
-										Date.parse(h.at) ===
-										Date.parse(heart[0]?.at ?? nadir.at) + i * 300000,
-								)?.bpm ?? null,
-						)}
+						values={(() => {
+							const firstAt = Date.parse(heart[0]?.at ?? nadir.at);
+							const lastAt = Date.parse(heart.at(-1)?.at ?? nadir.at);
+							const byAt = new Map(heart.map((h) => [Date.parse(h.at), h.bpm]));
+							return Array.from(
+								{ length: 1 + Math.round((lastAt - firstAt) / 300000) },
+								(_, i) => byAt.get(firstAt + i * 300000) ?? null,
+							);
+						})()}
 					/>
 				</>
 			)}

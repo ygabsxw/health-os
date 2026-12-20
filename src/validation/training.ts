@@ -109,6 +109,14 @@ export const command = z.discriminatedUnion("category", [
 		key: z.string().min(1).max(128),
 		value: z.uuid().nullable(),
 	}),
+	z.strictObject({
+		category: z.literal("delete"),
+		key: z.uuid(),
+		value: z.strictObject({
+			kind: z.enum(["workout", "template"]),
+			deleted: z.literal(true),
+		}),
+	}),
 ]);
 export type Command = z.infer<typeof command>;
 export type Template = Extract<Command, { category: "template" }>["value"] & {
@@ -155,7 +163,7 @@ export function matches(
 
 export function applyTrainingChange(
 	extras: TrainingExtras,
-	action: Exclude<Command, { category: "edit" | "import" | "link" }>,
+	action: Exclude<Command, { category: "edit" | "import" | "link" | "delete" }>,
 ) {
 	switch (action.category) {
 		case "template":

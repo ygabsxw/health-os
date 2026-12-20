@@ -12,7 +12,7 @@ import {
 import { clockTime } from "@/validation/journal";
 import type { Command, TrainingExtras } from "@/validation/training";
 import type { Workout } from "@/validation/workouts";
-import { Anatomy, shade } from "./Anatomy";
+import { Anatomy, shadeTone } from "./Anatomy";
 
 const fmt = (n: number) =>
 	n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
@@ -203,9 +203,11 @@ export function MuscleReadiness({
 								>
 									{r.name}{" "}
 									<b
-										style={{
-											color: r.score === null ? "var(--muted)" : shade(r, load),
-										}}
+										className={
+											r.score === null
+												? "muscle-tone-muted"
+												: `muscle-tone-${load ? "load" : "ready"}-${shadeTone(r, load)}`
+										}
 									>
 										{load && r.score !== null ? fmt(r.week.sets) : pct(r.score)}
 									</b>

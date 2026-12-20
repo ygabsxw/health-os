@@ -46,4 +46,8 @@ export function proxy(req: NextRequest) {
 	res.headers.set("Cache-Control", "private, no-store");
 	return res;
 }
-export const config = { matcher: ["/((?!_next/static|_next/image).*)"] };
+export const config = {
+	matcher: [
+		"/((?!_next/static|_next/image|exercises/|data/|health-180\\.png|health-192\\.png|health-512\\.png|health\\.svg|landscape\\.svg|sw\\.js|offline\\.html|offline\\.css|favicon\\.ico).*)",
+	],
+};

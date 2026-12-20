@@ -11,6 +11,7 @@ import { localDay, shift } from "../engines/contracts.ts";
 import { association, average } from "../engines/insights.ts";
 import { impact } from "../engines/journal.ts";
 import { muscleSummary } from "../engines/muscle.ts";
+import { estimateAdaptiveTdee } from "../engines/nutrition.ts";
 import { summarize } from "../engines/overview.ts";
 import { muscles, trainingSummary } from "../engines/training.ts";
 import type { AiCategory, AiToolName } from "../validation/ai.ts";
@@ -207,12 +208,12 @@ export async function getRecoveryTrend(
 			q,
 			owner,
 			end,
-			Math.min(days, 14),
+			Math.min(days, 30),
 			now,
 			timezone,
 		));
 	return {
-		days: rows.slice(-7).map((row) => ({
+		days: rows.slice(-days).map((row) => ({
 			day: row.day,
 			recovery: round1(row.recovery.value),
 			confidence: row.recovery.confidence,
@@ -437,6 +438,13 @@ export function getNutritionSummary(records: Records) {
 		averageLoggedKcal: round1(average(complete, "calories").value),
 		averageWaterMl: round1(average(records, "waterMl").value),
 		averageCreatineG: round1(average(records, "creatineG").value),
+		adaptiveTdee: estimateAdaptiveTdee(
+			records.map((r) => ({
+				day: r.day,
+				calories: !r.incompleteCalories ? r.calories : null,
+				weightKg: r.weightKg ?? null,
+			})),
+		),
 	};
 }
 
@@ -448,22 +456,39 @@ export async function getEnergyHistory(
 	now: Date,
 	zone: string,
 	allowed: Consent,
+	precomputed?: {
+		computed?: Awaited<ReturnType<typeof compute>>;
+		training?: Awaited<ReturnType<typeof trainingLibrary>>;
+		maxHr?: number | null;
+	},
 ) {
 	if (!allowed.has("recovery")) return [];
 	const [schema] = await q(
 		"SELECT to_regclass('health.energy_selections') IS NOT NULL AS ready",
 	);
 	if (!schema?.ready) return [];
-	const { history } = await energyReport(
-		q,
-		owner,
-		end,
-		days,
-		end,
-		zone,
-		now.toISOString(),
-		false,
-	);
+	const { history } = precomputed
+		? await energyReport(
+				q,
+				owner,
+				end,
+				days,
+				end,
+				zone,
+				now.toISOString(),
+				false,
+				precomputed,
+			)
+		: await energyReport(
+				q,
+				owner,
+				end,
+				days,
+				end,
+				zone,
+				now.toISOString(),
+				false,
+			);
 	const health =
 		allowed.has("training") && allowed.has("sleep") && allowed.has("habits");
 	return history.map((row) => ({
@@ -631,6 +656,10 @@ export function selectToolsForQuestion(question: string): AiToolName[] {
 			"getMuscleLoad",
 			"getWorkoutProgress",
 			"getHabitImpact",
+			"getEnergyHistory",
+			"getMuscleReadiness",
+			"getTrainingCalendar",
+			"getNutritionSummary",
 		];
 	}
 	return [...selected];
@@ -655,25 +684,99 @@ export async function runAuthorizedTools(
 		uses("getRecoveryTrend") ||
 		uses("getSleepStatistics") ||
 		uses("getWorkoutProgress");
+	const needsCompute =
+		needsOverview || uses("getHabitImpact") || uses("getNutritionSummary");
 	const needsWorkouts =
 		uses("getMuscleLoad") ||
 		uses("getWorkoutProgress") ||
 		uses("getTrainingCalendar") ||
-		uses("getMuscleReadiness");
+		uses("getMuscleReadiness") ||
+		uses("getHabitImpact");
 	const from = shift(end, 1 - days);
-	const [sharedRows, lib, report, journal, energyHistory] = await Promise.all([
-		needsOverview
-			? computeOverviewWindow(q, owner, end, days, now, timezone)
-			: undefined,
-		needsWorkouts ? loadWorkouts(q) : undefined,
+	const at = now.toISOString();
+
+	// Execute shared window queries ONCE across all authorized tools.
+	const [sel, garminByDay, fitMaxHr, userProfile, lib] = await Promise.all([
+		needsCompute ? selection(q) : Promise.resolve(null),
+		needsCompute ? garminDaily(q, from, end, at) : Promise.resolve(null),
+		needsCompute ? maxGarminHr(q, at) : Promise.resolve(null),
+		needsCompute ? profile(q) : Promise.resolve(null),
+		needsWorkouts ? loadWorkouts(q) : Promise.resolve(undefined),
+	]);
+	const cardioSettings =
+		needsCompute && userProfile && garminByDay
+			? modelSettings(userProfile.goals, garminByDay, fitMaxHr)
+			: null;
+	const sharedComputed =
+		needsCompute && cardioSettings && sel
+			? await compute(
+					q,
+					owner,
+					from,
+					end,
+					at,
+					timezone,
+					cardioSettings,
+					true,
+					true,
+					sel.models.load,
+				)
+			: undefined;
+	const sharedRows =
+		needsOverview && sharedComputed && sel && garminByDay
+			? sharedComputed.results.map((r) => {
+					const checkin =
+						sharedComputed.checkins?.find((c) => c.day === r.day) ?? null;
+					const parsedCheckin = checkin
+						? {
+								day: checkin.day,
+								revision: checkin.revision,
+								energy: checkin.energy,
+								fatigue: checkin.fatigue,
+								stress: checkin.stress,
+								soreness: checkin.soreness,
+							}
+						: null;
+					return summarize(
+						r,
+						sel.models,
+						parsedCheckin,
+						garminByDay.get(r.day) ?? null,
+					);
+				})
+			: undefined;
+	const [report, journal, energyHistory] = await Promise.all([
 		uses("getHabitImpact") || uses("getNutritionSummary")
-			? reportDays(q, owner, from, end, now, timezone)
+			? reportDays(q, owner, from, end, now, timezone, {
+					computed: sharedComputed,
+					models: sel?.models,
+				})
 			: null,
 		uses("getHabitImpact")
-			? readJournal(q, owner, from, end, timezone, now)
+			? readJournal(q, owner, from, end, timezone, now, {
+					computed: sharedComputed,
+					models: sel?.models,
+					garmin: garminByDay ?? undefined,
+					training: lib,
+				})
 			: null,
 		uses("getEnergyHistory")
-			? getEnergyHistory(q, owner, end, days, now, timezone, allowed)
+			? getEnergyHistory(
+					q,
+					owner,
+					end,
+					days,
+					now,
+					timezone,
+					allowed,
+					sharedComputed || lib
+						? {
+								computed: sharedComputed,
+								training: lib,
+								maxHr: userProfile?.goals.maxHr ?? null,
+							}
+						: undefined,
+				)
 			: null,
 	]);
 	const sharedWorkouts = lib?.items;

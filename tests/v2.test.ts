@@ -320,6 +320,9 @@ test("apple XML metrics importer, settings, dashboard maxHr, export and backup v
 			steps: 1,
 			activeEnergy: 1,
 			spo2: 1,
+			respiration: 0,
+			wristTemperature: 0,
+			sleepMinutes: 0,
 		});
 		expect(parsed.records.find((r) => r.metric === "spo2")?.value).toBe(97);
 		expect(parsed.records.find((r) => r.metric === "steps")?.value).toBe(1240);

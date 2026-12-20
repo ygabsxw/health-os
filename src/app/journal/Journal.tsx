@@ -86,7 +86,6 @@ export function Journal({
 	useEffect(() => {
 		const controller = new AbortController();
 		setFailed(false);
-		setData(undefined);
 		fetch(
 			`/api/journal?from=${shift(windowEnd.end, -89)}&to=${windowEnd.end}`,
 			{
@@ -95,6 +94,10 @@ export function Journal({
 			},
 		)
 			.then(async (response) => {
+				if (response.status === 401) {
+					window.location.assign("/");
+					return;
+				}
 				if (!response.ok) throw Error();
 				const result: JournalData = await response.json();
 				if (!controller.signal.aborted) setData(result);

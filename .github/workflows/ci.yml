@@ -1,5 +1,8 @@
 name: Health OS
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -8,7 +11,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       ENABLE_NEON_DB: 'false'
@@ -24,8 +27,9 @@ jobs:
       - run: npm ci --ignore-scripts --no-fund
       - run: npm audit --audit-level=high
       - run: npm run lint
-      - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run build:vinext
+      - run: npx next typegen && npm run typecheck
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run e2e

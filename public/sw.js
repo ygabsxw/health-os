@@ -1,6 +1,6 @@
-// Refresh public artwork for the new Health OS identity.
+// Refresh public artwork for the Health OS identity.
 // No authenticated documents, requests with parameters or API responses in Cache Storage.
-const cacheName = "health-os-public-v1";
+const cacheName = "health-os-public-v2";
 const assets = [
 	"/health.svg",
 	"/health-180.png",
@@ -8,8 +8,10 @@ const assets = [
 	"/health-512.png",
 	"/landscape.svg",
 	"/offline.html",
+	"/offline.css",
 ];
 self.addEventListener("install", (event) => {
+	self.skipWaiting();
 	event.waitUntil(
 		caches
 			.open(cacheName)
@@ -40,17 +42,16 @@ self.addEventListener("fetch", (event) => {
 	if (
 		req.method !== "GET" ||
 		url.origin !== self.location.origin ||
-		url.search ||
 		req.headers.has("authorization")
 	)
 		return;
-	if (assets.includes(url.pathname)) {
+	if (!url.search && assets.includes(url.pathname)) {
 		event.respondWith(
 			caches
 				.match(url.pathname, { cacheName })
 				.then((hit) => hit || fetch(req)),
 		);
-	} else if (req.mode === "navigate" && ["/", "/lab"].includes(url.pathname)) {
+	} else if (req.mode === "navigate" && !url.pathname.startsWith("/api/")) {
 		event.respondWith(
 			fetch(req).catch(
 				async () =>

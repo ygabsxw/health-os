@@ -27,13 +27,16 @@ async function check() {
 	const secretEnvVars = new Set([
 		"NEON_AUTH_COOKIE_SECRET",
 		"DATABASE_URL",
+		"HYPERDRIVE_URL",
 		"GARMIN_API_KEY",
 		"HEALTH_OWNER_ID",
 		"NEON_AUTH_BASE_URL",
+		"CLOUDFLARE_API_TOKEN",
 		"AI_GEMINI_API_KEY",
 		"AI_GROQ_API_KEY",
 		"AI_OPENROUTER_API_KEY",
 		"AI_QWEN_API_KEY",
+		"AI_OLLAMA_BASE_URL",
 	]);
 	const secrets = new Set<string>();
 	for (const [name, value] of Object.entries(process.env)) {
@@ -55,10 +58,19 @@ async function check() {
 		}
 	}
 	if (process.argv.includes("--bundle")) {
-		for (const file of await readdir(".next/static", { recursive: true })) {
-			if (!/\.(js|css|map)$/.test(file)) continue;
-			const content = await readFile(`.next/static/${file}`, "utf8");
-			for (const secret of secrets) if (content.includes(secret)) throw Error();
+		for (const root of [".next/static", "dist"]) {
+			let entries: string[] = [];
+			try {
+				entries = await readdir(root, { recursive: true });
+			} catch {
+				continue;
+			}
+			for (const file of entries) {
+				if (!/\.(js|mjs|cjs|css|map|json|html)$/.test(file)) continue;
+				const content = await readFile(`${root}/${file}`, "utf8");
+				for (const secret of secrets)
+					if (content.includes(secret)) throw Error();
+			}
 		}
 	}
 }

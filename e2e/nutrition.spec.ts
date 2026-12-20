@@ -54,15 +54,12 @@ test("nutrition is private, and manual registration calculates a meal in the bro
 		content: (
 			await Promise.all(
 				[
-					"node_modules/tailwindcss/preflight.css",
 					"src/app/style.css",
 					"src/app/interface.css",
 					"src/app/studio.css",
 					"src/app/lab/lab.css",
 					"src/app/treinos/training.css",
-				].map(async (file) =>
-					(await readFile(file, "utf8")).replace(/@(import|source)[^;]+;/g, ""),
-				),
+				].map(async (file) => await readFile(file, "utf8")),
 			)
 		).join("\n"),
 	});

@@ -18,13 +18,18 @@ function circularMean(values: number[]) {
 }
 const distance = (a: number, b: number) =>
 	Math.abs(((a - b + 2160) % 1440) - 720);
+const clockFormatters = new Map<string, Intl.DateTimeFormat>();
 export function schedule(days: Day[], zone: string) {
-	const clock = new Intl.DateTimeFormat("en-GB", {
-		timeZone: zone,
-		hourCycle: "h23",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
+	let clock = clockFormatters.get(zone);
+	if (!clock) {
+		clock = new Intl.DateTimeFormat("en-GB", {
+			timeZone: zone,
+			hourCycle: "h23",
+			hour: "2-digit",
+			minute: "2-digit",
+		});
+		clockFormatters.set(zone, clock);
+	}
 	const all: number[] = [],
 		free: number[] = [],
 		fixed: number[] = [];

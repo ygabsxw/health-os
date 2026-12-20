@@ -22,6 +22,9 @@ const metrics = {
 	steps: ["count", 1000000],
 	activeEnergy: ["kcal", 100000],
 	spo2: ["%", 100],
+	respiration: ["count/min", 150],
+	wristTemperature: ["degC", 60],
+	sleepMinutes: ["min", 1440],
 } as const;
 const sample = z
 	.strictObject({
@@ -37,6 +40,9 @@ const sample = z
 			"steps",
 			"activeEnergy",
 			"spo2",
+			"respiration",
+			"wristTemperature",
+			"sleepMinutes",
 		]),
 		value: z.number().finite().nonnegative(),
 		unit: label,

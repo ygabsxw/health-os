@@ -11,7 +11,6 @@ import {
 } from "@/validation/training";
 import type { Workout } from "@/validation/workouts";
 import { Calendar } from "./Calendar";
-import { readActivities } from "./imports";
 import { MuscleReadiness } from "./MuscleReadiness";
 
 import type { TrainingSection } from "./Training";
@@ -143,6 +142,21 @@ export function TrainingHistory({
 							}
 						>
 							Duplicar
+						</button>
+						<button
+							type="button"
+							disabled={busy}
+							onClick={() =>
+								change([
+									{
+										category: "delete",
+										key: t.key,
+										value: { kind: "template", deleted: true },
+									},
+								])
+							}
+						>
+							Excluir ficha
 						</button>
 						<details>
 							<summary>Organizar ficha</summary>
@@ -276,7 +290,11 @@ export function TrainingHistory({
 					timezone={timezone}
 				/>
 			</div>
-			<details hidden={section !== "vinculos"} id="vinculos">
+			<details
+				open={section === "vinculos"}
+				hidden={section !== "vinculos"}
+				id="vinculos"
+			>
 				<summary>Reconciliar com Garmin e Apple Saúde</summary>
 				<p>
 					O arquivo fica no dispositivo. Só os resumos dos treinos são
@@ -297,6 +315,7 @@ export function TrainingHistory({
 							setLoading(true);
 							try {
 								setImportStatus("Lendo atividades neste dispositivo…");
+								const { readActivities } = await import("./imports");
 								const all = await readActivities(file, timezone);
 								const known = new Set(extras.imports.map(importKey));
 								const fresh = all.filter((i) => !known.has(importKey(i)));

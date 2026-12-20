@@ -1,7 +1,21 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { answerCoachQuestion, generateBriefing } from "../ai/gateway.ts";
+import {
+	BRIEFING_TOOLS,
+	type ChatTurn,
+	prepareAiExecution,
+	runPreparedAi,
+} from "../ai/gateway.ts";
 import { configuredProviders } from "../ai/providers.ts";
-import { loadAiState, saveAiConsent } from "../db/ai.ts";
+import { selectToolsForQuestion } from "../ai/tools.ts";
+import {
+	clearChatHistory,
+	loadAiState,
+	loadChatMessages,
+	recordAiEvent,
+	saveAiConsent,
+	saveChatMessage,
+} from "../db/ai.ts";
 import type { Database } from "../db/connection.ts";
 import { localDay } from "../engines/contracts.ts";
 import {
@@ -19,6 +33,9 @@ const briefingQuery = z.strictObject({
 	refresh: z.enum(["1"]).optional(),
 	provider: aiProvider.optional(),
 	model: z.string().trim().min(1).max(80).optional(),
+});
+const threadQuery = z.strictObject({
+	threadId: z.uuid().optional(),
 });
 
 function json(body: object, status = 200) {
@@ -55,20 +72,39 @@ export async function aiBriefing(
 		const parsed = briefingQuery.parse(Object.fromEntries(url.searchParams));
 		const timezone = zone();
 		const today = localDay(now, timezone);
-		const result = await db(owner, (q) =>
-			generateBriefing({
+		const plan = await db(owner, (q) =>
+			prepareAiExecution({
 				q,
 				owner,
+				kind: "briefing",
 				day: today,
+				days: 7,
 				now,
 				timezone,
+				requestedTools: BRIEFING_TOOLS,
 				forceRefresh: parsed.refresh === "1",
 				overrideProvider: parsed.provider,
 				overrideModel: parsed.model,
-				fetchImpl,
 			}),
 		);
-		return json(result);
+		if (plan.mode === "done") {
+			const doneEvent = plan.event;
+			if (doneEvent && maySave()) {
+				await db(owner, (q) => recordAiEvent(q, owner, doneEvent));
+			}
+			return json(plan.response);
+		}
+		// External HTTP call happens outside any Postgres transaction.
+		const outcome = await runPreparedAi(plan, fetchImpl);
+		if (maySave()) {
+			await db(owner, async (q) => {
+				await q("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
+					`${owner}:ai:quota`,
+				]);
+				await recordAiEvent(q, owner, outcome.event);
+			});
+		}
+		return json(outcome.response);
 	} catch (error) {
 		return handleError(error);
 	}
@@ -84,27 +120,132 @@ export async function aiCoach(
 	try {
 		const owner = await session();
 		if (!owner) throw new HttpError(401);
+		const url = new URL(request.url);
+		if (request.method === "GET") {
+			reads();
+			const query = threadQuery.parse(Object.fromEntries(url.searchParams));
+			const history = await db(owner, (q) =>
+				loadChatMessages(q, query.threadId, 30),
+			);
+			return json(history);
+		}
+		if (request.method === "DELETE") {
+			writes();
+			if (!trustedRequest(request) || !maySave()) throw new HttpError(403);
+			const query = threadQuery.parse(Object.fromEntries(url.searchParams));
+			await db(owner, (q) => clearChatHistory(q, owner, query.threadId));
+			return json({ cleared: true });
+		}
 		if (request.method !== "POST") throw new HttpError(405);
 		writes();
-		const url = new URL(request.url);
 		if (!trustedRequest(request) || url.search) throw new HttpError(403);
 		const input = aiCoachRequest.parse(await readBody(request, 4096));
 		const timezone = zone();
 		const today = localDay(now, timezone);
-		const result = await db(owner, (q) =>
-			answerCoachQuestion({
-				q,
-				owner,
-				day: today,
-				question: input.question,
-				days: input.days,
-				now,
-				timezone,
-				overrideProvider: input.provider,
-				overrideModel: input.model,
-				fetchImpl,
-			}),
-		);
+		const wantStream =
+			input.stream === true ||
+			request.headers.get("accept")?.includes("text/event-stream");
+		const threadId = input.threadId ?? randomUUID();
+
+		const executeCoach = async (
+			emit?: (event: string, data: unknown) => void,
+		) => {
+			emit?.("status", { stage: "coletando_dados" });
+			const { plan, priorTurns } = await db(owner, async (q) => {
+				const loaded = await loadChatMessages(q, input.threadId, 12);
+				const turns: ChatTurn[] = loaded.messages.map((m) => ({
+					role: m.role,
+					content:
+						m.role === "assistant" && m.response
+							? m.response.summary
+							: m.content,
+				}));
+				const prepared = await prepareAiExecution({
+					q,
+					owner,
+					kind: "coach",
+					day: today,
+					days: input.days,
+					now,
+					timezone,
+					requestedTools: selectToolsForQuestion(input.question),
+					question: input.question,
+					history: turns,
+					overrideProvider: input.provider,
+					overrideModel: input.model,
+				});
+				return { plan: prepared, priorTurns: turns };
+			});
+			void priorTurns;
+
+			let response: Awaited<ReturnType<typeof runPreparedAi>>["response"];
+			let event: Awaited<ReturnType<typeof runPreparedAi>>["event"] | null;
+			if (plan.mode === "done") {
+				response = plan.response;
+				event = plan.event;
+			} else {
+				emit?.("status", {
+					stage: "consultando_modelo",
+					provider: plan.primaryProvider,
+				});
+				const outcome = await runPreparedAi(plan, fetchImpl);
+				response = outcome.response;
+				event = outcome.event;
+			}
+			if (maySave()) {
+				await db(owner, async (q) => {
+					await q("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
+						`${owner}:ai:quota`,
+					]);
+					if (event) await recordAiEvent(q, owner, event);
+					await saveChatMessage(q, owner, {
+						threadId,
+						role: "user",
+						content: input.question,
+					});
+					await saveChatMessage(q, owner, {
+						threadId,
+						role: "assistant",
+						content: response.summary,
+						response,
+					});
+				});
+			}
+			return { ...response, threadId };
+		};
+
+		if (wantStream) {
+			const encoder = new TextEncoder();
+			const stream = new ReadableStream({
+				async start(controller) {
+					const send = (event: string, data: unknown) => {
+						controller.enqueue(
+							encoder.encode(
+								`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
+							),
+						);
+					};
+					try {
+						const result = await executeCoach(send);
+						send("result", result);
+					} catch {
+						send("error", { error: "unavailable" });
+					} finally {
+						controller.close();
+					}
+				},
+			});
+			return new Response(stream, {
+				status: 200,
+				headers: {
+					"Content-Type": "text/event-stream; charset=utf-8",
+					"Cache-Control": "private, no-store, no-transform",
+					Connection: "keep-alive",
+				},
+			});
+		}
+
+		const result = await executeCoach();
 		return json(result);
 	} catch (error) {
 		return handleError(error);

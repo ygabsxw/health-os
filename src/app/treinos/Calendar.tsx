@@ -138,9 +138,9 @@ export function Calendar({
 						type="button"
 						key={d}
 						aria-pressed={date === d}
-						style={
+						className={
 							i === 0
-								? { gridColumnStart: ((new Date(d).getUTCDay() + 6) % 7) + 1 }
+								? `cal-start-${((new Date(d).getUTCDay() + 6) % 7) + 1}`
 								: undefined
 						}
 						onClick={() => pick(d)}

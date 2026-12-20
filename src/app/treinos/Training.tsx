@@ -29,6 +29,35 @@ const sections = [
 	["vinculos", "Vincular fontes", "sync"],
 ] as const;
 export type TrainingSection = (typeof sections)[number][0];
+function WorkoutClockDisplay({
+	clock,
+}: {
+	clock: { start: number; running: number; elapsed: number };
+}) {
+	const [secs, setSecs] = useState(() =>
+		Math.floor(
+			(clock.elapsed + (clock.running ? Date.now() - clock.running : 0)) / 1000,
+		),
+	);
+	useEffect(() => {
+		const update = () =>
+			setSecs(
+				Math.floor(
+					(clock.elapsed + (clock.running ? Date.now() - clock.running : 0)) /
+						1000,
+				),
+			);
+		update();
+		if (!clock.running) return;
+		const timer = setInterval(update, 1000);
+		return () => clearInterval(timer);
+	}, [clock]);
+	return (
+		<b>
+			{Math.floor(secs / 60)} min {secs % 60} s ativos
+		</b>
+	);
+}
 export function Training({ timezone }: { timezone: string }) {
 	const {
 		library,
@@ -72,28 +101,22 @@ export function Training({ timezone }: { timezone: string }) {
 	const [guided, setGuided] = useState(false);
 	const [editing, setEditing] = useState(false);
 	const [completed, complete] = useState<Workout>();
+	const [deletingId, setDeletingId] = useState<string | null>(null);
 	const [clock, tick] = useState<{
 		start: number;
 		running: number;
 		elapsed: number;
 	}>();
 	const [restEnd, setRestEnd] = useState(0);
-	const [seconds, count] = useState(0);
 	const [draft, restore] = useState<Draft>();
 	const formRef = useRef<HTMLFormElement>(null);
-	useEffect(() => {
-		if (!clock) return;
-		const update = () =>
-			count(
-				Math.floor(
+	const activeSeconds = () =>
+		clock
+			? Math.floor(
 					(clock.elapsed + (clock.running ? Date.now() - clock.running : 0)) /
 						1000,
-				),
-			);
-		update();
-		const timer = setInterval(update, 1000);
-		return () => clearInterval(timer);
-	}, [clock]);
+				)
+			: 0;
 	useEffect(() => {
 		if (!draft || !formRef.current) return;
 		const form = formRef.current;
@@ -138,7 +161,7 @@ export function Training({ timezone }: { timezone: string }) {
 							([key, value]) => key !== "setIndex" && value !== "",
 						),
 						started: clock?.start,
-						active: clock ? seconds * 1000 : undefined,
+						active: clock ? activeSeconds() * 1000 : undefined,
 					},
 				},
 			},
@@ -236,7 +259,7 @@ export function Training({ timezone }: { timezone: string }) {
 			rpe: number(fields, "rpe"),
 			notes: optional(fields, "notes"),
 			activeSeconds: clock
-				? Math.min((minutes ?? 0) * 60, seconds)
+				? Math.min((minutes ?? 0) * 60, activeSeconds())
 				: editing
 					? seed?.activeSeconds
 					: undefined,
@@ -412,9 +435,7 @@ export function Training({ timezone }: { timezone: string }) {
 						<div className="actions">
 							{clock ? (
 								<>
-									<b>
-										{Math.floor(seconds / 60)} min {seconds % 60} s ativos
-									</b>
+									<WorkoutClockDisplay clock={clock} />
 									<button
 										type="button"
 										onClick={() =>
@@ -811,6 +832,37 @@ export function Training({ timezone }: { timezone: string }) {
 								>
 									Editar sessão
 								</button>
+								{deletingId === item.id ? (
+									<>
+										<button
+											type="button"
+											disabled={busy}
+											onClick={async () => {
+												const ok = await change([
+													{
+														category: "delete",
+														key: item.id,
+														value: { kind: "workout", deleted: true },
+													},
+												]);
+												if (ok) setDeletingId(null);
+											}}
+										>
+											Confirmar exclusão
+										</button>
+										<button type="button" onClick={() => setDeletingId(null)}>
+											Cancelar
+										</button>
+									</>
+								) : (
+									<button
+										type="button"
+										disabled={busy}
+										onClick={() => setDeletingId(item.id)}
+									>
+										Excluir sessão
+									</button>
+								)}
 							</div>
 							{Object.values(extras.links).some((id) => id === item.id) && (
 								<p>Atividade importada vinculada.</p>

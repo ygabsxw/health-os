@@ -1,9 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { Status } from "@/db/records";
 import { shift } from "@/engines/contracts";
-import { parseAppleHealthMetricsXml } from "@/integrations/apple-xml";
 import type { AiConsentState } from "@/validation/ai";
 import type {
 	BodyMeasurement,
@@ -54,6 +54,8 @@ export function Settings({ today }: { today: string }) {
 	const [creatineG, setCreatineG] = useState(5);
 	const [caloriesKcal, setCaloriesKcal] = useState("");
 	const [maxHr, setMaxHr] = useState("");
+	const [syncingGarmin, setSyncingGarmin] = useState(false);
+	const [garminMsg, setGarminMsg] = useState("");
 	const [discardMealPhotos, setDiscardMealPhotos] = useState(true);
 	const [shareDiagnostics, setShareDiagnostics] = useState(false);
 
@@ -237,12 +239,63 @@ export function Settings({ today }: { today: string }) {
 		}
 	}
 
+	async function deleteMeasurement(id: string) {
+		if (!payload?.canSave || busy) return;
+		setBusy(true);
+		setNotice("");
+		try {
+			const res = await fetch("/api/settings", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ kind: "delete_measurement", id }),
+			});
+			if (res.status === 401) {
+				window.location.replace("/");
+				return;
+			}
+			if (!res.ok) throw Error();
+			await load();
+			setNotice("Medição removida.");
+		} catch {
+			setNotice("Não foi possível remover a medição.");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	async function syncGarminNow() {
+		if (syncingGarmin) return;
+		setSyncingGarmin(true);
+		setGarminMsg("");
+		try {
+			const res = await fetch("/api/sync/garmin/run", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ days: 2, offset: 0 }),
+			});
+			if (res.status === 401) {
+				window.location.replace("/");
+				return;
+			}
+			if (!res.ok) throw Error();
+			setGarminMsg("Sincronização Garmin concluída.");
+			await load();
+		} catch {
+			setGarminMsg("Não foi possível sincronizar a Garmin agora.");
+		} finally {
+			setSyncingGarmin(false);
+		}
+	}
+
 	async function runAppleXmlImport() {
 		if (!xmlFile || importingXml) return;
 		setImportingXml(true);
 		setNotice("");
 		setXmlProgress("Lendo export.xml em streaming no navegador…");
 		try {
+			const { parseAppleHealthMetricsXml } = await import(
+				"@/integrations/apple-xml"
+			);
 			const fromDay =
 				xmlRange === "all" ? undefined : shift(today, 1 - Number(xmlRange));
 			let accepted = 0,
@@ -486,24 +539,6 @@ export function Settings({ today }: { today: string }) {
 								</label>
 							))}
 						</div>
-						<label className="coach-check">
-							<input
-								className="warmup"
-								type="checkbox"
-								checked={discardMealPhotos}
-								onChange={(e) => setDiscardMealPhotos(e.target.checked)}
-							/>
-							Descartar fotos de refeições imediatamente após o processamento
-						</label>
-						<label className="coach-check">
-							<input
-								className="warmup"
-								type="checkbox"
-								checked={shareDiagnostics}
-								onChange={(e) => setShareDiagnostics(e.target.checked)}
-							/>
-							Registrar eventos técnicos locais sem dados pessoais
-						</label>
 						<div className="actions">
 							<button className="primary" type="submit">
 								Salvar configurações
@@ -664,6 +699,7 @@ export function Settings({ today }: { today: string }) {
 											<th>Cintura</th>
 											<th>Outras medidas</th>
 											<th>Nota</th>
+											<th>Ação</th>
 										</tr>
 									</thead>
 									<tbody>
@@ -685,6 +721,15 @@ export function Settings({ today }: { today: string }) {
 													))}
 												</td>
 												<td>{m.note || "—"}</td>
+												<td>
+													<button
+														type="button"
+														disabled={busy || !payload.canSave}
+														onClick={() => void deleteMeasurement(m.id)}
+													>
+														Excluir
+													</button>
+												</td>
 											</tr>
 										))}
 									</tbody>
@@ -703,6 +748,20 @@ export function Settings({ today }: { today: string }) {
 							Garmin automática:{" "}
 							<strong>{payload?.garminEnabled ? "ativa" : "desativada"}</strong>
 						</p>
+						{payload?.garminEnabled && (
+							<div className="actions">
+								<button
+									type="button"
+									disabled={syncingGarmin}
+									onClick={() => void syncGarminNow()}
+								>
+									{syncingGarmin
+										? "Sincronizando…"
+										: "Sincronizar Garmin agora"}
+								</button>
+								{garminMsg && <small role="status">{garminMsg}</small>}
+							</div>
+						)}
 						{!payload?.sources.length ? (
 							<p>Sem sincronizações registradas.</p>
 						) : (
@@ -802,7 +861,7 @@ export function Settings({ today }: { today: string }) {
 					</section>
 
 					<section className="nutrition-card">
-						<h2>IA e modelos</h2>
+						<h2>Avançado · IA e modelos</h2>
 						<p>
 							Consentimento externo:{" "}
 							<strong>
@@ -812,19 +871,17 @@ export function Settings({ today }: { today: string }) {
 							</strong>
 						</p>
 						<div className="actions">
-							<a href="/insights?tab=coach">
-								Configurar consentimento no AI Coach →
-							</a>
-							<a href="/lab">Abrir Algorithm Lab →</a>
+							<Link href="/insights?tab=coach">
+								Configurar IA e consentimento →
+							</Link>
+							<Link href="/lab">Abrir Algorithm Lab →</Link>
+							<Link href="/lab/calibracao">Abrir Calibração →</Link>
 						</div>
 					</section>
 
 					<section className="nutrition-card">
 						<h2>Tokens de ingestão</h2>
-						<p>
-							Para rotacionar ou revogar tokens no terminal seguro do Mac, use{" "}
-							<code>zsh -f scripts/admin.zsh rotate apple|garmin</code>.
-						</p>
+						<p>Credenciais de integração gerenciadas pelo administrador.</p>
 						{!payload?.tokens.length ? (
 							<p>Nenhum token registrado.</p>
 						) : (

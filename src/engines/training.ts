@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { MuscleSettings } from "../validation/training.ts";
 import type { muscle, Workout } from "../validation/workouts.ts";
 
 export const muscles: Record<z.infer<typeof muscle>, string> = {
@@ -25,7 +26,11 @@ export const muscles: Record<z.infer<typeof muscle>, string> = {
 };
 export const anterior = ["chest", "shoulders", "arms", "abs", "quads"] as const;
 export const posterior = ["back", "glutes", "hamstrings", "calves"] as const;
-export function trainingSummary(sessions: Workout[], asOf: number) {
+export function trainingSummary(
+	sessions: Workout[],
+	asOf: number,
+	muscleSettings?: MuscleSettings,
+) {
 	const loads = {
 		strength: { count: 0, srpe: 0, rated: 0 },
 		gi: { count: 0, srpe: 0, rated: 0 },
@@ -112,8 +117,9 @@ export function trainingSummary(sessions: Workout[], asOf: number) {
 			for (const [key, coefficient] of roles) {
 				if (!key) continue;
 				const value = region(key);
+				const halfLife = muscleSettings?.groups[key]?.halfLife ?? 24;
 				value.sets += coefficient;
-				value.residual += coefficient * weight * 2 ** (-hours / 24);
+				value.residual += coefficient * weight * 2 ** (-hours / halfLife);
 				value.linear += coefficient * weight * Math.max(0, 1 - hours / 48);
 				value.unweighted ||= set.rir === undefined;
 			}

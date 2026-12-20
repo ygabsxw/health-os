@@ -38,11 +38,7 @@ test("journal handles missing check-in fields, custom habits and edits on mobile
 	await page.goto("http://localhost/journal-fixture");
 	await page.addStyleTag({
 		content:
-			(await readFile("node_modules/tailwindcss/preflight.css", "utf8")) +
-			(await readFile("src/app/style.css", "utf8")).replace(
-				/@(import|source)[^;]+;/g,
-				"",
-			) +
+			(await readFile("src/app/style.css", "utf8")) +
 			(await readFile("src/app/interface.css", "utf8")) +
 			(await readFile("src/app/journal/journal.css", "utf8")),
 	});

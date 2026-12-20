@@ -39,6 +39,7 @@ export const aiConsentInput = z
 		model: z.string().trim().max(80).nullable(),
 		categories: z.array(aiCategory).max(5),
 		dailyLimit: z.number().int().min(1).max(30).default(12),
+		fallbackProviders: z.array(aiProvider).max(4).optional().default([]),
 	})
 	.refine((v) => !v.enabled || v.provider !== null, {
 		message: "provider_required",
@@ -52,12 +53,13 @@ export type AiConsentState = {
 	model: string | null;
 	categories: AiCategory[];
 	dailyLimit: number;
+	fallbackProviders?: AiProvider[];
 	updatedAt: string | null;
 };
 
 export type AiAuditEvent = {
 	id: string;
-	kind: "consent" | "briefing" | "coach";
+	kind: "consent" | "briefing" | "coach" | "nutrition_photo";
 	provider: string;
 	model: string;
 	categories: string[];
@@ -71,8 +73,19 @@ export const aiCoachRequest = z.strictObject({
 	days: z.union([z.literal(7), z.literal(14), z.literal(30)]).default(14),
 	provider: aiProvider.optional(),
 	model: z.string().trim().min(1).max(80).optional(),
+	threadId: z.uuid().optional(),
+	stream: z.boolean().optional(),
 });
 export type AiCoachRequest = z.infer<typeof aiCoachRequest>;
+
+export type AiChatMessage = {
+	id: string;
+	threadId: string;
+	role: "user" | "assistant";
+	content: string;
+	response: AiResponse | null;
+	createdAt: string;
+};
 
 export const aiFact = z.strictObject({
 	statement: z.string().trim().min(1).max(280),
@@ -159,5 +172,6 @@ export const aiResponseSchema = z.strictObject({
 		})
 		.optional(),
 	fallbackReason: z.string().max(120).optional(),
+	threadId: z.uuid().optional(),
 });
 export type AiResponse = z.infer<typeof aiResponseSchema>;

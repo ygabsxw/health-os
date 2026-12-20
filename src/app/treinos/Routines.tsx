@@ -19,6 +19,7 @@ export function Routines({
 	busy: boolean;
 }) {
 	const [editing, edit] = useState<Template | null>();
+	const [deleting, setDeleting] = useState<Template | null>(null);
 	const [error, warn] = useState("");
 	if (editing !== undefined) {
 		const seed = editing?.workout;
@@ -188,11 +189,47 @@ export function Routines({
 										Editar ficha
 									</button>
 								)}
+								<button
+									type="button"
+									disabled={busy}
+									onClick={() => setDeleting(t)}
+								>
+									Excluir
+								</button>
 							</div>
 						</article>
 					);
 				})}
 			</div>
+			{deleting && (
+				<dialog open className="confirmDialog" aria-label="Confirmar exclusão">
+					<p>
+						Excluir a ficha <strong>{deleting.name}</strong>?
+					</p>
+					<div className="confirmActions">
+						<button type="button" onClick={() => setDeleting(null)}>
+							Cancelar
+						</button>
+						<button
+							type="button"
+							className="primary"
+							disabled={busy}
+							onClick={async () => {
+								const ok = await change([
+									{
+										category: "delete",
+										key: deleting.key,
+										value: { kind: "template", deleted: true },
+									},
+								]);
+								if (ok) setDeleting(null);
+							}}
+						>
+							Confirmar exclusão
+						</button>
+					</div>
+				</dialog>
+			)}
 		</div>
 	);
 }

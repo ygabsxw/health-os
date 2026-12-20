@@ -88,6 +88,12 @@ export async function loadSettings(q: Query): Promise<{
 				}
 			: { revision: 0, ...defaultBody, updatedAt: null };
 
+	const [tombstoneSchema] = await q<{ ready: boolean }>(
+		"SELECT to_regclass('health.body_measurement_tombstones') IS NOT NULL AS ready",
+	);
+	const tombstoneFilter = tombstoneSchema?.ready
+		? `WHERE NOT EXISTS (SELECT 1 FROM health.body_measurement_tombstones t WHERE t.owner_id=m.owner_id AND t.measurement_id=m.id)`
+		: "";
 	const measurementRows = await q<{
 		id: string;
 		measured_at: string;
@@ -100,9 +106,10 @@ export async function loadSettings(q: Query): Promise<{
 		};
 		created_at: string;
 	}>(
-		`SELECT id, measured_at::text AS measured_at, body, created_at::text AS created_at
- FROM health.body_measurements
- ORDER BY measured_at DESC, created_at DESC LIMIT 500`,
+		`SELECT m.id, m.measured_at::text AS measured_at, m.body, m.created_at::text AS created_at
+ FROM health.body_measurements m
+ ${tombstoneFilter}
+ ORDER BY m.measured_at DESC, m.created_at DESC LIMIT 500`,
 	);
 	const measurements: BodyMeasurement[] = measurementRows.map((row) => ({
 		id: row.id,
@@ -218,6 +225,23 @@ export async function saveBodyMeasurement(
 	};
 }
 
+export async function deleteBodyMeasurement(
+	q: Query,
+	owner: string,
+	id: string,
+) {
+	const [schema] = await q<{ ready: boolean }>(
+		"SELECT to_regclass('health.body_measurement_tombstones') IS NOT NULL AS ready",
+	);
+	if (!schema?.ready) throw new HttpError(503);
+	await q(
+		`INSERT INTO health.body_measurement_tombstones(owner_id, measurement_id)
+ VALUES($1, $2::uuid) ON CONFLICT DO NOTHING`,
+		[owner, id],
+	);
+	return { id, deleted: true as const };
+}
+
 export function modelSettings(
 	goals: UserSettingsBody["goals"],
 	garminByDay: Map<string, GarminDaySummary>,
@@ -248,7 +272,8 @@ export function modelSettings(
 		zones: goals.zones ?? defaults.zones,
 		maxHr,
 		restHr: restMedian !== null ? Math.round(restMedian) : null,
-		banister: "first" as const,
+		banister:
+			goals.banister === undefined ? ("first" as const) : goals.banister,
 		references: goals.references ?? {
 			edwards: 100,
 			exponential: 150,

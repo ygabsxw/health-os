@@ -25,6 +25,7 @@ export const userSettingsGoals = z.strictObject({
 	creatineG: z.number().finite().min(0).max(20).default(5),
 	caloriesKcal: z.number().int().min(800).max(8000).nullable().default(null),
 	maxHr: z.number().int().min(120).max(230).nullable().default(null),
+	banister: z.enum(["first", "second"]).nullable().optional(),
 });
 
 export const userSettingsPrivacy = z.strictObject({
@@ -97,6 +98,10 @@ export const settingsCommand = z.discriminatedUnion("kind", [
 		value: userSettingsBody,
 	}),
 	measurementInput,
+	z.strictObject({
+		kind: z.literal("delete_measurement"),
+		id: z.uuid(),
+	}),
 ]);
 export type SettingsCommand = z.infer<typeof settingsCommand>;
 

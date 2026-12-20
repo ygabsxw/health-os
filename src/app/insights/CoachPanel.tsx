@@ -106,12 +106,15 @@ export function CoachPanel({ today }: { today: string }) {
 	const [question, setQuestion] = useState("");
 	const [days, setDays] = useState<7 | 14 | 30>(14);
 	const [coachBusy, setCoachBusy] = useState(false);
+	const [coachStage, setCoachStage] = useState("");
+	const [threadId, setThreadId] = useState<string | undefined>(undefined);
 	const [history, setHistory] = useState<
 		{ id: string; question: string; result: AiResponse }[]
 	>([]);
 	const [consent, setConsent] = useState<AiConsentState | null>(null);
 	const [canSave, setCanSave] = useState(false);
 	const [categories, setCategories] = useState<AiCategory[]>([]);
+	const [fallbackProviders, setFallbackProviders] = useState<AiProvider[]>([]);
 	const [saving, setSaving] = useState(false);
 	async function authorize(enabled: boolean) {
 		if (!consent) return;
@@ -127,8 +130,13 @@ export function CoachPanel({ today }: { today: string }) {
 					model: enabled ? model : null,
 					categories: enabled ? categories : [],
 					dailyLimit,
+					fallbackProviders: enabled ? fallbackProviders : [],
 				}),
 			});
+			if (r.status === 401) {
+				window.location.replace("/");
+				return;
+			}
 			if (!r.ok) throw Error();
 			await loadMeta();
 			setStatusNote(
@@ -163,6 +171,7 @@ export function CoachPanel({ today }: { today: string }) {
 		if (signal?.aborted) return;
 		setConsent(payload.consent);
 		setCategories(payload.consent.categories);
+		setFallbackProviders(payload.consent.fallbackProviders ?? []);
 		setCanSave(payload.canSave);
 		setProviders(payload.providers);
 		setUsedToday(payload.usedToday);
@@ -232,8 +241,58 @@ export function CoachPanel({ today }: { today: string }) {
 				setStatusNote("Não foi possível carregar a lista de provedores.");
 			}
 		});
+		void fetch("/api/ai/coach", {
+			cache: "no-store",
+			signal: controller.signal,
+		})
+			.then(async (res) => {
+				if (res.status === 401) {
+					window.location.replace("/");
+					return;
+				}
+				if (!res.ok) return;
+				const data = (await res.json()) as {
+					threadId: string | null;
+					messages: Array<{
+						id: string;
+						role: "user" | "assistant";
+						content: string;
+						response: AiResponse | null;
+					}>;
+				};
+				if (controller.signal.aborted) return;
+				if (data.threadId) setThreadId(data.threadId);
+				const pairs: { id: string; question: string; result: AiResponse }[] =
+					[];
+				for (let i = 0; i < data.messages.length; i++) {
+					const m = data.messages[i];
+					const next = data.messages[i + 1];
+					if (
+						m?.role === "user" &&
+						next?.role === "assistant" &&
+						next.response
+					) {
+						pairs.unshift({
+							id: next.id,
+							question: m.content,
+							result: next.response,
+						});
+						i++;
+					}
+				}
+				if (pairs.length) setHistory(pairs.slice(0, 30));
+			})
+			.catch(() => {});
 		return () => controller.abort();
 	}, [loadBriefing, loadMeta]);
+
+	async function clearConversation() {
+		setHistory([]);
+		setThreadId(undefined);
+		try {
+			await fetch("/api/ai/coach", { method: "DELETE" });
+		} catch {}
+	}
 
 	async function askCoach(event: React.FormEvent) {
 		event.preventDefault();
@@ -243,15 +302,21 @@ export function CoachPanel({ today }: { today: string }) {
 			return;
 		}
 		setCoachBusy(true);
+		setCoachStage("Coletando seus dados…");
 		setStatusNote("");
 		try {
 			const res = await fetch("/api/ai/coach", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
+				headers: {
+					"Content-Type": "application/json",
+					Accept: "text/event-stream",
+				},
 				body: JSON.stringify({
 					question: trimmed,
 					days,
 					provider,
+					stream: true,
+					...(threadId ? { threadId } : {}),
 					...(model.trim() ? { model: model.trim() } : {}),
 				}),
 			});
@@ -260,7 +325,44 @@ export function CoachPanel({ today }: { today: string }) {
 				return;
 			}
 			if (!res.ok) throw Error();
-			const payload: AiResponse = await res.json();
+			let payload: (AiResponse & { threadId?: string }) | null = null;
+			const ctype = res.headers.get("content-type") ?? "";
+			if (ctype.includes("text/event-stream") && res.body) {
+				const reader = res.body.getReader();
+				const decoder = new TextDecoder();
+				let buf = "";
+				while (true) {
+					const { done, value } = await reader.read();
+					if (done) break;
+					buf += decoder.decode(value, { stream: true });
+					const chunks = buf.split("\n\n");
+					buf = chunks.pop() ?? "";
+					for (const chunk of chunks) {
+						const eventMatch = /^event:\s*(\S+)/m.exec(chunk);
+						const dataMatch = /^data:\s*(.+)$/m.exec(chunk);
+						if (!eventMatch || !dataMatch) continue;
+						const parsed = JSON.parse(dataMatch[1] ?? "{}") as Record<
+							string,
+							unknown
+						>;
+						if (eventMatch[1] === "status") {
+							setCoachStage(
+								parsed.stage === "consultando_modelo"
+									? `Consultando ${String(parsed.provider ?? provider)}…`
+									: "Coletando seus dados…",
+							);
+						} else if (eventMatch[1] === "result") {
+							payload = parsed as unknown as AiResponse & { threadId?: string };
+						} else if (eventMatch[1] === "error") {
+							throw Error();
+						}
+					}
+				}
+			} else {
+				payload = (await res.json()) as AiResponse & { threadId?: string };
+			}
+			if (!payload) throw Error();
+			if (payload.threadId) setThreadId(payload.threadId);
 			setHistory((old) =>
 				[
 					{ id: crypto.randomUUID(), question: trimmed, result: payload },
@@ -276,6 +378,7 @@ export function CoachPanel({ today }: { today: string }) {
 			setStatusNote("Não foi possível processar a pergunta agora.");
 		} finally {
 			setCoachBusy(false);
+			setCoachStage("");
 		}
 	}
 
@@ -313,104 +416,143 @@ export function CoachPanel({ today }: { today: string }) {
 					Modelo selecionado: <strong>{provider}</strong> ({model}) · Uso hoje:{" "}
 					<strong>{usedToday}</strong>/{dailyLimit}
 				</p>
-				{providers.length > 0 && (
-					<div className="controls">
-						<label>
-							Provedor no chat
-							<select
-								value={provider}
-								onChange={(e) =>
-									handleProviderChange(e.target.value as AiProvider)
-								}
-							>
-								{providers.map((item) => (
-									<option key={item.id} value={item.id}>
-										{item.label} (
-										{item.configured ? "configurado" : "sem chave no servidor"})
-									</option>
-								))}
-							</select>
-						</label>
-						<label>
-							Modelo ativo
-							<input
-								type="text"
-								maxLength={80}
-								value={model}
-								onChange={(e) => setModel(e.target.value)}
-							/>
-						</label>
-					</div>
-				)}
-				<fieldset disabled={!canSave || saving}>
-					<legend>
-						{consent?.enabled
-							? `Autorização ativa · ${consent.provider}`
-							: "Modo local · nenhum provedor autorizado"}
-					</legend>
-					<p>
-						Ao autorizar, o provedor recebe a pergunta e os resumos das
-						categorias marcadas. Fotos também exigem confirmação individual.
-						Gemini gratuito fica bloqueado.
-					</p>
-					<div className="controls">
-						{(
-							["recovery", "training", "habits", "sleep", "nutrition"] as const
-						).map((k) => (
-							<label key={k}>
-								<input
-									type="checkbox"
-									checked={categories.includes(k)}
-									onChange={() =>
-										setCategories((prev) =>
-											prev.includes(k)
-												? prev.filter((x) => x !== k)
-												: [...prev, k],
-										)
+				<details>
+					<summary>
+						Configuração de provedor e autorização (
+						{consent?.enabled ? `ativa · ${consent.provider}` : "modo local"})
+					</summary>
+					{providers.length > 0 && (
+						<div className="controls">
+							<label>
+								Provedor no chat
+								<select
+									value={provider}
+									onChange={(e) =>
+										handleProviderChange(e.target.value as AiProvider)
 									}
-								/>
-								{
-									{
-										recovery: "Recuperação e energia",
-										training: "Treino",
-										habits: "Hábitos",
-										sleep: "Sono",
-										nutrition: "Nutrição",
-									}[k]
-								}
+								>
+									{providers.map((item) => (
+										<option key={item.id} value={item.id}>
+											{item.label} (
+											{item.configured
+												? "configurado"
+												: "sem chave no servidor"}
+											)
+										</option>
+									))}
+								</select>
 							</label>
-						))}
-					</div>
-					<div className="controls">
-						<label>
-							Limite diário
-							<input
-								type="number"
-								min={1}
-								max={30}
-								value={dailyLimit}
-								onChange={(e) => setDailyLimit(Number(e.target.value))}
-							/>
-						</label>
-						<button
-							type="button"
-							disabled={
-								!categories.length ||
-								!providers.find((p) => p.id === provider)?.configured
-							}
-							onClick={() => void authorize(true)}
-						>
-							Autorizar seleção
-						</button>
-						<button
-							type="button"
-							disabled={!consent?.enabled}
-							onClick={() => void authorize(false)}
-						>
-							Revogar autorização
-						</button>
-					</div>
-				</fieldset>
+							<label>
+								Modelo ativo
+								<input
+									type="text"
+									maxLength={80}
+									value={model}
+									onChange={(e) => setModel(e.target.value)}
+								/>
+							</label>
+						</div>
+					)}
+					<fieldset disabled={!canSave || saving}>
+						<legend>
+							{consent?.enabled
+								? `Autorização ativa · ${consent.provider}`
+								: "Modo local · nenhum provedor autorizado"}
+						</legend>
+						<p>
+							Ao autorizar, o provedor recebe a pergunta e os resumos das
+							categorias marcadas. Fotos também exigem confirmação individual.
+							Gemini gratuito fica bloqueado.
+						</p>
+						<div className="controls">
+							{(
+								[
+									"recovery",
+									"training",
+									"habits",
+									"sleep",
+									"nutrition",
+								] as const
+							).map((k) => (
+								<label key={k}>
+									<input
+										type="checkbox"
+										checked={categories.includes(k)}
+										onChange={() =>
+											setCategories((prev) =>
+												prev.includes(k)
+													? prev.filter((x) => x !== k)
+													: [...prev, k],
+											)
+										}
+									/>
+									{
+										{
+											recovery: "Recuperação e energia",
+											training: "Treino",
+											habits: "Hábitos",
+											sleep: "Sono",
+											nutrition: "Nutrição",
+										}[k]
+									}
+								</label>
+							))}
+						</div>
+						{providers.filter((p) => p.configured && p.id !== provider).length >
+							0 && (
+							<div className="controls">
+								<span>Fallback automático:</span>
+								{providers
+									.filter((p) => p.configured && p.id !== provider)
+									.map((p) => (
+										<label key={p.id}>
+											<input
+												type="checkbox"
+												checked={fallbackProviders.includes(p.id)}
+												onChange={() =>
+													setFallbackProviders((prev) =>
+														prev.includes(p.id)
+															? prev.filter((x) => x !== p.id)
+															: [...prev, p.id],
+													)
+												}
+											/>
+											{p.label}
+										</label>
+									))}
+							</div>
+						)}
+						<div className="controls">
+							<label>
+								Limite diário
+								<input
+									type="number"
+									min={1}
+									max={30}
+									value={dailyLimit}
+									onChange={(e) => setDailyLimit(Number(e.target.value))}
+								/>
+							</label>
+							<button
+								type="button"
+								disabled={
+									!categories.length ||
+									!providers.find((p) => p.id === provider)?.configured
+								}
+								onClick={() => void authorize(true)}
+							>
+								Autorizar seleção
+							</button>
+							<button
+								type="button"
+								disabled={!consent?.enabled}
+								onClick={() => void authorize(false)}
+							>
+								Revogar autorização
+							</button>
+						</div>
+					</fieldset>
+				</details>
 				<div className="actions coach-prompts">
 					{quickQuestions.map((item) => (
 						<button type="button" key={item} onClick={() => setQuestion(item)}>
@@ -444,7 +586,7 @@ export function CoachPanel({ today }: { today: string }) {
 						</select>
 					</label>
 					<button className="primary" type="submit" disabled={coachBusy}>
-						{coachBusy ? "Analisando…" : "Perguntar ao Coach"}
+						{coachBusy ? coachStage || "Analisando…" : "Perguntar ao Coach"}
 					</button>
 				</div>
 			</form>
@@ -452,12 +594,9 @@ export function CoachPanel({ today }: { today: string }) {
 			{history.length > 0 && (
 				<>
 					<div className="coach-head">
-						<p>
-							Conversa privada desta aba · até 30 respostas, descartadas ao sair
-							da tela.
-						</p>
-						<button type="button" onClick={() => setHistory([])}>
-							Apagar conversa
+						<p>Conversa privada persistida na sua conta.</p>
+						<button type="button" onClick={() => void clearConversation()}>
+							Limpar conversa
 						</button>
 					</div>
 					{history.map(({ id, question, result }) => (

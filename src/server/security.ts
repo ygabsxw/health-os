@@ -82,15 +82,28 @@ export async function verify(q: Query, scope: Scope, digest: string) {
 	if (!rows.some((row) => timingSafeEqual(expected, Buffer.from(row.digest))))
 		throw new HttpError(401);
 }
+export function clientKey(req?: Request): string {
+	if (!req) return "global";
+	const cf = req.headers.get("cf-connecting-ip")?.trim();
+	if (cf) return cf.slice(0, 64);
+	const xff = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+	if (xff) return xff.slice(0, 64);
+	return "global";
+}
 export function limiter(max: number) {
-	let start = 0,
-		count = 0;
-	return () => {
+	const buckets = new Map<string, { start: number; count: number }>();
+	return (key = "global") => {
 		const now = Date.now();
-		if (now - start >= 60000) {
-			start = now;
-			count = 0;
+		if (buckets.size > 256) {
+			for (const [k, v] of buckets) {
+				if (now - v.start >= 60000) buckets.delete(k);
+			}
 		}
-		if (++count > max) throw new HttpError(429);
+		const bucket = buckets.get(key);
+		if (!bucket || now - bucket.start >= 60000) {
+			buckets.set(key, { start: now, count: 1 });
+			return;
+		}
+		if (++bucket.count > max) throw new HttpError(429);
 	};
 }

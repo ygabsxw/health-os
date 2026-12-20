@@ -403,7 +403,10 @@ export function Factors({ row, data }: { row: Daily; data: Overview }) {
 	);
 }
 export function Sessions({ row, data }: { row: Daily; data: Overview }) {
-	const trend = loadTrend(data.days.map((d) => d.load.value));
+	const trend = loadTrend(
+		data.days.map((d) => d.load.value),
+		{ maxGapDays: 2 },
+	);
 	const zones = data.goals?.zones ?? [50, 60, 70, 80, 90];
 	return (
 		<section className="tile signals">
@@ -423,7 +426,7 @@ export function Sessions({ row, data }: { row: Daily; data: Overview }) {
 					carga crônica e a aguda. A razão compara médias simples. Lacunas
 					interrompem a série e só o descanso confirmado vale zero.
 				</p>
-				<a href="/insights">Registrar descanso no diário ↗</a>
+				<a href="/journal">Registrar descanso no diário ↗</a>
 			</details>
 			<p>
 				{data.models.load} · FC máxima {format(data.maxHr ?? null, " bpm")} ·

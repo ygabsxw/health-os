@@ -1,4 +1,4 @@
-import { defaults, localDay } from "../engines/contracts.ts";
+import { defaults, localDay, type Selection } from "../engines/contracts.ts";
 import { HttpError } from "../server/security.ts";
 import {
 	builtins,
@@ -109,6 +109,12 @@ export async function readJournal(
 	to: string,
 	zone: string,
 	now: Date,
+	precomputed?: {
+		computed?: Awaited<ReturnType<typeof compute>>;
+		models?: Selection;
+		garmin?: Awaited<ReturnType<typeof garminDaily>>;
+		training?: Awaited<ReturnType<typeof trainingLibrary>>;
+	},
 ): Promise<JournalData> {
 	const canSave = await ready(q);
 	const entries = canSave
@@ -123,20 +129,12 @@ export async function readJournal(
 		: [];
 	const links: Linked[] = [];
 	const at = now.toISOString();
-	const { results, checkins, edits } = await compute(
-		q,
-		owner,
-		from,
-		to,
-		at,
-		zone,
-		defaults,
-		true,
-		true,
-	);
-	const { models } = await selection(q);
-	const garmin = await garminDaily(q, from, to, at);
-	const training = await trainingLibrary(q, true);
+	const { results, checkins, edits } =
+		precomputed?.computed ??
+		(await compute(q, owner, from, to, at, zone, defaults, true, true));
+	const models = precomputed?.models ?? (await selection(q)).models;
+	const garmin = precomputed?.garmin ?? (await garminDaily(q, from, to, at));
+	const training = precomputed?.training ?? (await trainingLibrary(q, true));
 	const outcomes: JournalData["outcomes"] = {};
 	for (const r of results) {
 		const g = garmin.get(r.day);

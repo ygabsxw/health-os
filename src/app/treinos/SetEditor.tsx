@@ -9,6 +9,7 @@ import {
 	frames,
 	history,
 	normalize,
+	useExerciseCatalogVersion,
 } from "./Strength";
 
 type Strength = Extract<Workout, { kind: "strength" }>;
@@ -40,6 +41,7 @@ function lookup(name: string) {
 	);
 }
 export function Guide({ name }: { name: string }) {
+	useExerciseCatalogVersion();
 	const [open, setOpen] = useState(false);
 	const [failedVideo, setFailedVideo] = useState<string>();
 	const match = lookup(name);
@@ -139,6 +141,8 @@ export const SetEditor = memo(function SetEditor({
 	guided?: boolean;
 	onRest?: (end: number) => void;
 }) {
+	const catalogVersion = useExerciseCatalogVersion();
+	void catalogVersion;
 	const [blocks, set] = useState(() => initial(seed, draft));
 	const [search, filter] = useState("");
 	const [group, setGroup] = useState("Todos");

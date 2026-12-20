@@ -55,6 +55,7 @@ export async function labApi(
 		if (action !== "metrics" && (!trustedRequest(req) || url.search))
 			throw new HttpError(403);
 		if (action === "selection") {
+			if (!maySave()) throw new HttpError(403);
 			const selected = selectionSchema.parse(await readBody(req, 512));
 			return json(await db(owner, (q) => choose(q, owner, selected)));
 		}

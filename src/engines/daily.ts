@@ -182,20 +182,55 @@ function sleep(day: Day, history: Day[], c: Settings, timezone: string) {
 			target,
 		};
 	}
+	const efficiency =
+		day.inBed && day.sleep !== undefined ? (100 * day.sleep) / day.inBed : null;
+	const sched = schedule([...history, day], timezone);
+	// Composite Sleep Quality Score (50% duration vs target, 25% efficiency, 15% deep+REM share, 10% regularity).
+	const durationRatio =
+		day.sleep !== undefined && c.base > 0
+			? Math.min(100, (100 * day.sleep) / c.base)
+			: null;
+	const restorativeRatio =
+		day.sleep &&
+		day.sleep > 0 &&
+		(day.deep !== undefined || day.rem !== undefined)
+			? Math.min(
+					100,
+					(((day.deep ?? 0) + (day.rem ?? 0)) / day.sleep / 0.45) * 100,
+				)
+			: null;
+	const regularityScore =
+		sched.variability !== null
+			? clip(100 - (sched.variability / 90) * 100, 0, 100)
+			: null;
+	const parts: Array<[number | null, number]> = [
+		[durationRatio, 0.5],
+		[efficiency !== null ? clip(efficiency, 0, 100) : null, 0.25],
+		[restorativeRatio, 0.15],
+		[regularityScore, 0.1],
+	];
+	let qSum = 0;
+	let qWeight = 0;
+	for (const [val, w] of parts) {
+		if (val !== null) {
+			qSum += val * w;
+			qWeight += w;
+		}
+	}
+	const quality =
+		durationRatio !== null && qWeight > 0 ? Math.round(qSum / qWeight) : null;
 	return {
 		fixed: performance(c.base),
 		dynamic: performance(goal),
+		quality,
 		debt,
 		nights: nights.length,
 		start: day.start ?? null,
 		wake: day.wake ?? null,
-		schedule: schedule([...history, day], timezone),
+		schedule: sched,
 		minutes: day.sleep ?? null,
 		inBed: day.inBed ?? null,
-		efficiency:
-			day.inBed && day.sleep !== undefined
-				? (100 * day.sleep) / day.inBed
-				: null,
+		efficiency,
 		waso: day.waso ?? null,
 		awake: day.awake ?? null,
 		nap: day.nap ?? null,

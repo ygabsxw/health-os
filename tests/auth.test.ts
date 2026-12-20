@@ -48,9 +48,7 @@ test("synthetic session only grants the pinned identity and requests fresh sessi
 		.mockResolvedValueOnce({ data: { user: { id: randomUUID() } } })
 		.mockResolvedValueOnce({ error: true });
 	expect(await sessionOwner()).toBe(id);
-	expect(synthetic.getSession).toHaveBeenCalledWith({
-		query: { disableCookieCache: "true" },
-	});
+	expect(synthetic.getSession).toHaveBeenCalledWith();
 	expect(await sessionOwner()).toBeNull();
 	expect(await sessionOwner()).toBeNull();
 });
