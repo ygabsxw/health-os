@@ -3,7 +3,13 @@ import { muscles } from "@/engines/training";
 import type { Draft } from "@/validation/training";
 import type { Workout } from "@/validation/workouts";
 import { Icon } from "../dashboard/ui";
-import { catalog, frames, history, normalize } from "./Strength";
+import {
+	catalog,
+	exerciseVideos,
+	frames,
+	history,
+	normalize,
+} from "./Strength";
 
 type Strength = Extract<Workout, { kind: "strength" }>;
 type Row = { id: string; values: Record<string, string>; done: boolean };
@@ -17,28 +23,60 @@ function lookup(name: string) {
 	);
 }
 export function Guide({ name }: { name: string }) {
+	const [open, setOpen] = useState(false);
+	const [failedVideo, setFailedVideo] = useState<string>();
 	const match = lookup(name);
 	if (!match) return null;
 	const [title, equipment, primary, secondary, hint] = match;
+	const video = exerciseVideos[title];
+	const photo = frames[title];
+	const extension = photo?.startsWith("library/") ? "webp" : "jpg";
 	return (
-		<details className="motion">
+		<details
+			className="motion"
+			onToggle={(event) => {
+				setOpen(event.currentTarget.open);
+				if (!event.currentTarget.open) setFailedVideo(undefined);
+			}}
+		>
 			<summary>
 				<Icon name="play" size={15} />
-				Ver execução <span>{muscles[primary]}</span>
+				Ver execução {primary && <span>{muscles[primary]}</span>}
 			</summary>
-			<div className="frames">
-				{[0, 1].map((n) => (
-					<figure key={n}>
-						{/* biome-ignore lint/performance/noImgElement: Local static photos also work in the standalone Cloudflare build. */}
-						<img
-							loading="lazy"
-							alt={`${title} · posição ${n + 1}`}
-							src={`/exercises/${frames[title]}/${n}.jpg`}
-						/>
-						<figcaption>{n === 0 ? "Início" : "Movimento"}</figcaption>
-					</figure>
+			{open &&
+				(video && failedVideo !== video ? (
+					// biome-ignore lint/a11y/useMediaCaption: These silent clips demonstrate movement visually.
+					<video
+						key={video}
+						className="exerciseVideo"
+						aria-label={`Execução de ${title}`}
+						src={`/exercises/videos/${video}.mp4`}
+						controls
+						playsInline
+						loop
+						preload="metadata"
+						onError={() => setFailedVideo(video)}
+					/>
+				) : photo ? (
+					<div className="frames">
+						{[0, 1].map((n) => (
+							<figure key={n}>
+								{/* biome-ignore lint/performance/noImgElement: Local static photos also work in the standalone Cloudflare build. */}
+								<img
+									loading="lazy"
+									alt={`${title} · posição ${n + 1}`}
+									src={`/exercises/${photo}/${n}.${extension}`}
+								/>
+								<figcaption>{n === 0 ? "Início" : "Movimento"}</figcaption>
+							</figure>
+						))}
+					</div>
+				) : (
+					<p role="status">
+						Vídeo indisponível no momento. Feche e abra a execução para tentar
+						novamente.
+					</p>
 				))}
-			</div>
 			<p>
 				{equipment}
 				{secondary && ` · Também trabalha ${muscles[secondary].toLowerCase()}`}
@@ -86,6 +124,7 @@ export const SetEditor = memo(function SetEditor({
 }) {
 	const [blocks, set] = useState(() => initial(seed, draft));
 	const [search, filter] = useState("");
+	const [limit, setLimit] = useState(24);
 	const [browse, show] = useState(false);
 	const count = blocks.reduce((n, b) => n + b.sets.length, 0);
 	const done = blocks.flatMap((b) => b.sets).filter((r) => r.done).length;
@@ -130,11 +169,22 @@ export const SetEditor = memo(function SetEditor({
 		filter("");
 		show(false);
 	}
-	const results = catalog.filter(([title, alias, muscle]) =>
-		normalize([title, alias, muscles[muscle]].join(" ")).includes(
-			normalize(search),
-		),
-	);
+	const words = normalize(search).split(/\s+/).filter(Boolean);
+	const results = browse
+		? catalog.filter(([title, equipment, muscle, secondary, , alias]) => {
+				const keywords = normalize(
+					[
+						title,
+						equipment,
+						alias,
+						muscle && muscles[muscle],
+						secondary && muscles[secondary],
+					].join(" "),
+				);
+				return words.every((word) => keywords.includes(word));
+			})
+		: [];
+
 	return (
 		<div className="liftEditor">
 			<div className="liftHead">
@@ -418,17 +468,31 @@ export const SetEditor = memo(function SetEditor({
 						placeholder="Exercício, aparelho ou músculo"
 						value={search}
 						maxLength={80}
-						onChange={(e) => filter(e.target.value)}
+						onChange={(e) => {
+							filter(e.target.value);
+							setLimit(24);
+						}}
 						onKeyDown={(e) => {
 							if (e.key === "Enter") e.preventDefault();
 						}}
 					/>
-					{results.map(([title, , muscle]) => (
+					<p>
+						{results.length} {results.length === 1 ? "exercício" : "exercícios"}
+					</p>
+					{results.slice(0, limit).map(([title, equipment, muscle]) => (
 						<button type="button" key={title} onClick={() => add(title)}>
 							{title}
-							<small>{muscles[muscle]} ＋</small>
+							<small>
+								{muscle ? muscles[muscle] : equipment} ·{" "}
+								{exerciseVideos[title] ? "Vídeo" : "Fotos"}
+							</small>
 						</button>
 					))}
+					{results.length > limit && (
+						<button type="button" onClick={() => setLimit(limit + 24)}>
+							Mostrar mais exercícios
+						</button>
+					)}
 					<button type="button" onClick={() => add(search.trim())}>
 						+ {search.trim() || "Exercício personalizado"}
 					</button>

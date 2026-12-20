@@ -1,11 +1,14 @@
 import { useState } from "react";
+import exerciseLibrary from "@/data/exercise-library.json";
 import { localDay } from "@/engines/contracts";
 import { day, muscleRows, type Region } from "@/engines/muscle";
+import { muscles } from "@/engines/training";
 
 import { importKey, matches, type TrainingExtras } from "@/validation/training";
 import { totals, type Workout } from "@/validation/workouts";
 
-export const catalog: [string, string, Region, Region?, string?][] = [
+type CatalogEntry = [string, string, Region?, Region?, string?, string?];
+const originalCatalog: CatalogEntry[] = [
 	[
 		"Supino",
 		"Barra · bench press",
@@ -74,6 +77,51 @@ export const frames: Record<string, string> = {
 	"Peck deck": "Butterfly",
 	"Supino na máquina": "Machine_Bench_Press",
 };
+// Workout Free Videos (CC0). Map only matching movements and equipment.
+export const exerciseVideos: Partial<Record<string, string>> = {
+	Supino: "barbell-bench-press",
+	"Flexão de braços": "push-up",
+	Agachamento: "barbell-back-squat",
+	"Leg press": "leg-press",
+	"Cadeira extensora": "leg-extension",
+	"Mesa flexora": "leg-curl",
+	Stiff: "stiff-leg-deadlift",
+	"Levantamento terra": "deadlifts",
+	"Elevação pélvica": "barbell-hip-thrust",
+	"Barra fixa": "wide-grip-pull-up",
+	"Puxada alta": "lat-pull-down",
+	"Remada curvada": "bent-over-row",
+	"Elevação lateral": "dumbbell-lateral-raise",
+	"Rosca direta": "standing-barbell-curl",
+	"Tríceps na polia": "cable-tricep-extension-with-v-bar",
+	"Panturrilha em pé": "standing-machine-calf-raise",
+	"Supino com halteres": "dumbbell-bench-press",
+	"Peck deck": "pec-dec",
+};
+function isRegion(value: string | undefined): value is Region {
+	return value !== undefined && Object.hasOwn(muscles, value);
+}
+
+export const catalog: CatalogEntry[] = [
+	...originalCatalog,
+	...exerciseLibrary.map<CatalogEntry>((entry) => [
+		entry.name,
+		entry.description,
+		isRegion(entry.muscle) ? entry.muscle : undefined,
+		isRegion(entry.secondary) ? entry.secondary : undefined,
+		undefined,
+		entry.alias,
+	]),
+];
+const originalPhotoIds = new Set(Object.values(frames));
+for (const entry of exerciseLibrary) {
+	if (entry.photo)
+		frames[entry.name] = originalPhotoIds.has(entry.photo)
+			? entry.photo
+			: `library/${entry.photo}`;
+	if (entry.video) exerciseVideos[entry.name] = entry.video;
+}
+
 export const normalize = (s: string) =>
 	s.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 export function history(records: Workout[], name: string) {
@@ -86,7 +134,9 @@ export function history(records: Workout[], name: string) {
 	);
 }
 export function ExerciseNames({ records }: { records: Workout[] }) {
-	const names = new Map(catalog.map((c) => [c[0], c[1]]));
+	const names = new Map(
+		originalCatalog.map(([name, equipment]) => [name, equipment]),
+	);
 	for (const w of records)
 		if (w.kind === "strength")
 			for (const s of w.sets)

@@ -26,6 +26,12 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	const output = Array.isArray(result) ? result[0] : result;
 	if (!output || !("output" in output)) throw Error();
 	const methods: string[] = [];
+	const videoRequests: string[] = [];
+	let rejectVideo = false;
+	await page.route("**/exercises/videos/*.mp4", (route) => {
+		videoRequests.push(new URL(route.request().url()).pathname);
+		return rejectVideo ? route.abort() : route.continue();
+	});
 	await page.route("**/api/workouts", (route) => {
 		methods.push(route.request().method());
 		return route.fulfill({
@@ -157,6 +163,14 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	await editor.getByText("+ Adicionar série").click();
 	await expect(editor.getByLabel("Carga (kg)").last()).toHaveValue("20");
 	await editor.getByText("+ Adicionar exercício").click();
+	await editor.getByLabel("Buscar exercício").fill("goblet halteres");
+	await expect(
+		editor.getByRole("button", { name: /Agachamento goblet.*Vídeo/ }),
+	).toBeVisible();
+	await editor.getByLabel("Buscar exercício").fill("crucifixo polia");
+	await expect(
+		editor.getByRole("button", { name: /Crucifixo na polia.*Fotos/ }),
+	).toBeVisible();
 	await editor.getByLabel("Buscar exercício").fill("crucifixo");
 	await editor.getByRole("button", { name: /Crucifixo com halteres/ }).click();
 	await editor.getByLabel("Repetições", { exact: true }).last().fill("12");
@@ -166,7 +180,23 @@ test("training records, templates, editing and Apple reconciliation work in a br
 		.locator(".routineShelf article")
 		.filter({ has: page.getByRole("heading", { name: "Peito", exact: true }) });
 	await expect(shelf.getByText("2 exercícios · 3 séries")).toBeVisible();
-	await shelf.locator(".motion summary").first().click();
+	await expect(shelf.locator("video")).toHaveCount(0);
+	expect(videoRequests).toEqual([]);
+	const press = shelf.locator(".motion").first();
+	await press.locator("summary").click();
+	const clip = press.locator("video");
+	await clip.evaluate(async (node: HTMLVideoElement) => node.play());
+	await expect
+		.poll(() => clip.evaluate((node: HTMLVideoElement) => node.currentTime))
+		.toBeGreaterThan(0);
+	expect([...new Set(videoRequests)]).toEqual([
+		"/exercises/videos/dumbbell-bench-press.mp4",
+	]);
+	if (process.env.HEALTH_PREVIEW)
+		await shelf.screenshot({ path: "/tmp/hos-ficha.png" });
+	await press.locator("summary").click();
+	await expect(clip).toHaveCount(0);
+	await shelf.locator(".motion summary").last().click();
 	const photos = shelf.locator(".motion[open] img");
 	await photos.first().scrollIntoViewIfNeeded();
 	await expect
@@ -182,10 +212,13 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	expect(
 		await page.evaluate(() => document.documentElement.scrollWidth),
 	).toBeLessThanOrEqual(390);
-	if (process.env.HEALTH_PREVIEW)
-		await shelf.screenshot({ path: "/tmp/hos-ficha.png" });
 	await shelf.getByText("Iniciar treino").click();
 	await expect(form.getByText("Pausar")).toBeVisible();
+	rejectVideo = true;
+	const trainingGuide = form.locator(".motion").first();
+	await trainingGuide.locator("summary").click();
+	await expect(trainingGuide.locator("img")).toHaveCount(2);
+	await trainingGuide.locator("summary").click();
 	await form
 		.getByRole("checkbox", { name: /Concluir série 1 de Supino/ })
 		.check();
