@@ -35,7 +35,7 @@ test("calibration evaluates history and requires approval before estimating ener
 				entries: Array.from({ length: 60 }, (_, i) => ({
 					day: shift("2026-12-17", i - 60),
 					sleepMinutes: 300 + (i % 5) * 45,
-					energy: 2 + ((i + 4) % 5) * 1.5,
+					energy: 2 + (i % 5) * 1.5,
 				})),
 			},
 		}),

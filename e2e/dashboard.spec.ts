@@ -20,7 +20,12 @@ test("PWA caches only public files and falls back to an offline page", async ({
 	await page.reload();
 	const files = await page.evaluate(async () => {
 		await fetch("/api/dashboard");
-		const cache = await caches.open("health-os-public-v1");
+		const publicCaches = (await caches.keys()).filter((name) =>
+			name.startsWith("health-os-public-"),
+		);
+		if (publicCaches.length !== 1 || !publicCaches[0])
+			throw Error("Expected exactly one active public cache");
+		const cache = await caches.open(publicCaches[0]);
 		return (await cache.keys()).map((r) => new URL(r.url).pathname).sort();
 	});
 	expect(files).toEqual([
@@ -29,6 +34,7 @@ test("PWA caches only public files and falls back to an offline page", async ({
 		"/health-512.png",
 		"/health.svg",
 		"/landscape.svg",
+		"/offline.css",
 		"/offline.html",
 	]);
 	await context.setOffline(true);
@@ -47,7 +53,12 @@ test.describe("isolated synthetic dashboard", () => {
 			envDir: false,
 			publicDir: false,
 			logLevel: "error",
-			resolve: { alias: { "@": resolve("src") } },
+			resolve: {
+				alias: {
+					"@": resolve("src"),
+					"next/link": resolve("e2e/link-fixture.tsx"),
+				},
+			},
 			define: { "process.env.NODE_ENV": JSON.stringify("production") },
 			build: {
 				write: false,
@@ -80,6 +91,9 @@ test.describe("isolated synthetic dashboard", () => {
 			await page.route("**/api/dashboard", (route) =>
 				route.fulfill({ status: 503 }),
 			);
+			await page.route("**/api/ai/briefing", (route) =>
+				route.fulfill({ status: 503 }),
+			);
 			await page.goto("/fixture");
 			await page.addScriptTag({ content: code });
 			await expect(page.getByRole("alert")).toBeVisible();
@@ -87,6 +101,11 @@ test.describe("isolated synthetic dashboard", () => {
 			page.on("request", (r) => network.push(r.method()));
 			await page.getByRole("button", { name: "Demonstração" }).click();
 			await expect(page.locator(".metric")).toHaveCount(3);
+			const battery = page.getByRole("img", {
+				name: /Energia ao longo do dia/,
+			});
+			await expect(battery).toBeVisible();
+			expect((await battery.boundingBox())?.width).toBeGreaterThan(80);
 			await expect(page.locator(".sample")).toContainText("Dados sintéticos");
 			await page.screenshot({ path: info.outputPath("synthetic.png") });
 			const fits = async () =>

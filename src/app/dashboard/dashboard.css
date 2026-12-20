@@ -1016,7 +1016,7 @@ button.tile:hover {
 		gap: 4px 14px;
 		font-size: 0.76rem;
 	}
-	.batteryStrip > svg:last-child {
+	.batteryStrip > svg:not(.spark):last-child {
 		grid-column: 3;
 		grid-row: 1;
 	}

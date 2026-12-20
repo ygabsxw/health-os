@@ -111,9 +111,7 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	await page
 		.getByRole("button", { name: "Vincular fontes", exact: true })
 		.click();
-	await page
-		.getByText("Reconciliar com Garmin e Apple Saúde", { exact: true })
-		.click();
+	await expect(page.locator("details#vinculos")).toHaveAttribute("open", "");
 	await page.locator("input[type=file]").setInputFiles({
 		name: "export.xml",
 		mimeType: "application/xml",
