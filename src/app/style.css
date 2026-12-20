@@ -23,6 +23,21 @@ textarea {
 	padding: 0;
 	cursor: pointer;
 }
+:where(a) {
+	color: inherit;
+	text-decoration: inherit;
+}
+:where(fieldset) {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+:where(table) {
+	border-collapse: collapse;
+}
+:where(progress) {
+	vertical-align: baseline;
+}
 img,
 svg,
 video {
