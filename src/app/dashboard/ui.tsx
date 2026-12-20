@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { Daily } from "@/engines/overview";
 
 const paths = {
@@ -91,9 +92,16 @@ export function Ring({
 	max: number;
 	unit: string;
 }) {
+	const gradient = useId();
 	return (
 		<div className="dial">
 			<svg viewBox="0 0 132 132" aria-hidden="true">
+				<defs>
+					<linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
+						<stop stopColor="currentColor" />
+						<stop offset="1" stopColor="currentColor" stopOpacity=".52" />
+					</linearGradient>
+				</defs>
 				<circle
 					cx="66"
 					cy="66"
@@ -120,7 +128,7 @@ export function Ring({
 						cy="66"
 						r="58"
 						fill="none"
-						stroke="currentColor"
+						stroke={`url(#${gradient})`}
 						pathLength="100"
 						strokeWidth="9"
 						strokeLinecap="round"

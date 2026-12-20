@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { localDay } from "@/engines/contracts";
 import { day, muscleRows, type Region } from "@/engines/muscle";
-import { muscles } from "@/engines/training";
+
 import { importKey, matches, type TrainingExtras } from "@/validation/training";
 import { totals, type Workout } from "@/validation/workouts";
 
-const catalog: [string, string, Region, Region?, string?][] = [
+export const catalog: [string, string, Region, Region?, string?][] = [
 	[
 		"Supino",
 		"Barra · bench press",
@@ -37,79 +37,52 @@ const catalog: [string, string, Region, Region?, string?][] = [
 	["Tríceps na polia", "Cabo · pushdown", "triceps"],
 	["Prancha", "Peso corporal · plank", "abs"],
 	["Panturrilha em pé", "Máquina · elevação de calcanhar", "calves"],
+	[
+		"Supino com halteres",
+		"Banco reto · supino com halter",
+		"chest",
+		"triceps",
+		"Deite no banco com os pés apoiados. Leve os halteres para cima do peito e retorne devagar, mantendo os antebraços alinhados.",
+	],
+	["Crucifixo com halteres", "Banco reto · fly", "chest", "frontDelts"],
+	["Peck deck", "Máquina · voador", "chest", "frontDelts"],
+	["Supino na máquina", "Máquina · chest press", "chest", "triceps"],
 ];
-const normalize = (s: string) =>
+// Local exercise photos from https://github.com/yuhonas/free-exercise-db (Unlicense).
+export const frames: Record<string, string> = {
+	Supino: "Barbell_Bench_Press_-_Medium_Grip",
+	"Supino inclinado": "Incline_Dumbbell_Press",
+	"Flexão de braços": "Pushups",
+	Agachamento: "Barbell_Squat",
+	"Leg press": "Leg_Press",
+	"Cadeira extensora": "Leg_Extensions",
+	"Mesa flexora": "Lying_Leg_Curls",
+	Stiff: "Stiff-Legged_Barbell_Deadlift",
+	"Levantamento terra": "Barbell_Deadlift",
+	"Elevação pélvica": "Barbell_Hip_Thrust",
+	"Barra fixa": "Pullups",
+	"Puxada alta": "Wide-Grip_Lat_Pulldown",
+	"Remada curvada": "Bent_Over_Barbell_Row",
+	Desenvolvimento: "Dumbbell_Shoulder_Press",
+	"Elevação lateral": "Side_Lateral_Raise",
+	"Rosca direta": "Barbell_Curl",
+	"Tríceps na polia": "Triceps_Pushdown",
+	Prancha: "Plank",
+	"Panturrilha em pé": "Standing_Calf_Raises",
+	"Supino com halteres": "Dumbbell_Bench_Press",
+	"Crucifixo com halteres": "Dumbbell_Flyes",
+	"Peck deck": "Butterfly",
+	"Supino na máquina": "Machine_Bench_Press",
+};
+export const normalize = (s: string) =>
 	s.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-function history(records: Workout[], name: string) {
+export function history(records: Workout[], name: string) {
 	return records.flatMap((w) =>
 		w.kind === "strength"
 			? w.sets
 					.filter((s) => !s.warmup && normalize(s.exercise) === normalize(name))
 					.map((s) => ({ ...s, at: Date.parse(w.startedAt) }))
 			: [],
-	);
-}
-export function Exercise({
-	records,
-	index,
-	initial,
-}: {
-	records: Workout[];
-	index: number;
-	initial?: string;
-}) {
-	const [name, set] = useState(initial ?? "");
-	const prior = history(records, name);
-	const match = catalog.find((c) => normalize(c[0]) === normalize(name));
-	return (
-		<>
-			<label>
-				Exercício
-				<input
-					list="exercise-names"
-					name={`exercise-${index}`}
-					defaultValue={initial}
-					required
-					maxLength={80}
-					placeholder="Buscar ou criar"
-					onChange={(e) => {
-						const value = e.target.value;
-						set(value);
-						const config = catalog.find(
-							(c) => normalize(c[0]) === normalize(value),
-						);
-						const previous = history(records, value)[0];
-						for (const key of ["muscle", "secondary"] as const) {
-							const input = e.target.form?.elements.namedItem(
-								`${key}-${index}`,
-							);
-							if (input instanceof HTMLSelectElement)
-								input.value =
-									previous?.[key] ?? config?.[key === "muscle" ? 2 : 3] ?? "";
-						}
-					}}
-				/>
-			</label>
-			{match && (
-				<p>
-					{match[1]} · {match[4] ?? muscles[match[2]]}
-				</p>
-			)}
-			{prior.length > 0 && (
-				<details>
-					<summary>
-						Última série · {prior[0]?.kg} kg × {prior[0]?.reps}
-					</summary>
-					{prior.slice(0, 10).map((s, i) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: ordered history
-						<p key={i}>
-							{new Date(s.at).toLocaleDateString("pt-BR")} · {s.kg} kg ×{" "}
-							{s.reps} · RIR {s.rir ?? "—"}
-						</p>
-					))}
-				</details>
-			)}
-		</>
 	);
 }
 export function ExerciseNames({ records }: { records: Workout[] }) {
@@ -224,6 +197,8 @@ export function Summary({
 			!extras.links[importKey(i)] &&
 			matches(i, entry, localDay(new Date(entry.startedAt), timezone)),
 	);
+	const workCount =
+		entry.kind === "strength" ? entry.sets.filter((s) => !s.warmup).length : 0;
 	return (
 		<article className="banner">
 			<h3>
@@ -232,7 +207,7 @@ export function Summary({
 			{entry.kind === "strength" && (
 				<>
 					<p>
-						{entry.sets.filter((s) => !s.warmup).length} séries de trabalho ·{" "}
+						{workCount} {workCount === 1 ? "série" : "séries"} de trabalho ·{" "}
 						{totals(entry).volume} kg × reps
 					</p>
 					{prs.length > 0 && <p>Recorde de carga · {prs.join(", ")}</p>}

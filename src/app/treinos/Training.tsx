@@ -7,18 +7,13 @@ import type { Draft } from "@/validation/training";
 import { totals, type Workout, workout } from "@/validation/workouts";
 import { Icon } from "../dashboard/ui";
 import { RestTimer } from "./RestTimer";
-import { Exercise, ExerciseNames, Progress, Summary } from "./Strength";
+import { Routines } from "./Routines";
+import { SetEditor } from "./SetEditor";
+import { ExerciseNames, Progress, Summary } from "./Strength";
+import { number, optional, readSets } from "./setFields";
 import { TrainingHistory } from "./TrainingHistory";
 import { useTraining } from "./useTraining";
 
-function number(fields: FormData, key: string) {
-	const value = fields.get(key);
-	return typeof value === "string" && value.trim() ? Number(value) : undefined;
-}
-function optional(fields: FormData, key: string) {
-	const value = fields.get(key);
-	return typeof value === "string" && value.trim() ? value : undefined;
-}
 function localTime(at: string) {
 	const date = new Date(at);
 	return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
@@ -27,6 +22,7 @@ function localTime(at: string) {
 }
 const sections = [
 	["workout-form", "Registrar", "lift"],
+	["fichas", "Fichas", "journal"],
 	["musculos", "Mapa muscular", "pulse"],
 	["calendario", "Calendário", "calendar"],
 	["historico", "Histórico", "trend"],
@@ -73,6 +69,7 @@ export function Training({ timezone }: { timezone: string }) {
 	const [rows, setRows] = useState(1);
 	const [seed, setSeed] = useState<Workout | null>(null);
 	const [formKey, setFormKey] = useState(0);
+	const [guided, setGuided] = useState(false);
 	const [editing, setEditing] = useState(false);
 	const [completed, complete] = useState<Workout>();
 	const [clock, tick] = useState<{
@@ -80,6 +77,7 @@ export function Training({ timezone }: { timezone: string }) {
 		running: number;
 		elapsed: number;
 	}>();
+	const [restEnd, setRestEnd] = useState(0);
 	const [seconds, count] = useState(0);
 	const [draft, restore] = useState<Draft>();
 	const formRef = useRef<HTMLFormElement>(null);
@@ -132,8 +130,13 @@ export function Training({ timezone }: { timezone: string }) {
 				value: {
 					data: {
 						kind,
-						rows,
-						fields,
+						rows:
+							kind === "strength"
+								? fields.filter(([key]) => key === "setIndex").length
+								: rows,
+						fields: fields.filter(
+							([key, value]) => key !== "setIndex" && value !== "",
+						),
 						started: clock?.start,
 						active: clock ? seconds * 1000 : undefined,
 					},
@@ -188,8 +191,10 @@ export function Training({ timezone }: { timezone: string }) {
 	const retry = useRef<{ id: string; signature: string } | null>(null);
 	function reuse(value: Workout, edit = false) {
 		tick(undefined);
+		setRestEnd(0);
 		setSeed(value);
 		setEditing(edit);
+		setGuided(false);
 		expected.current = edit ? (library.originals[value.id] ?? "") : "";
 		setKind(value.kind);
 		setRows(
@@ -201,8 +206,10 @@ export function Training({ timezone }: { timezone: string }) {
 	}
 	function reset() {
 		tick(undefined);
+		setRestEnd(0);
 		setSeed(null);
 		setEditing(false);
+		setGuided(false);
 		setRows(kind === "strength" ? 1 : 0);
 		setFormKey((key) => key + 1);
 	}
@@ -234,26 +241,20 @@ export function Training({ timezone }: { timezone: string }) {
 					? seed?.activeSeconds
 					: undefined,
 		};
+		if (
+			guided &&
+			kind === "strength" &&
+			!Array.from(fields.keys()).some((key) => key.startsWith("done-"))
+		) {
+			setMessage("Marque pelo menos uma série concluída.");
+			return;
+		}
 		const candidate =
 			kind === "strength"
 				? {
 						...common,
 						kind,
-						sets: Array.from({ length: rows }, (_, i) => ({
-							exercise: fields.get(`exercise-${i}`),
-							reps: number(fields, `reps-${i}`),
-							kg: number(fields, `kg-${i}`),
-							rir: number(fields, `rir-${i}`),
-							warmup: fields.has(`warmup-${i}`),
-							muscle: optional(fields, `muscle-${i}`),
-							secondary: optional(fields, `secondary-${i}`),
-							coefficient: number(fields, `coefficient-${i}`),
-							secondaryCoefficient: number(fields, `secondaryCoefficient-${i}`),
-							stabilizer: optional(fields, `stabilizer-${i}`),
-							side: optional(fields, `side-${i}`),
-							rest: number(fields, `pause-${i}`),
-							rpe: number(fields, `effort-${i}`),
-						})),
+						sets: readSets(fields),
 					}
 				: {
 						...common,
@@ -363,10 +364,31 @@ export function Training({ timezone }: { timezone: string }) {
 					012.
 				</p>
 			)}
-			<div hidden={section !== "workout-form"}>
-				<RestTimer />
+			<div
+				hidden={section !== "workout-form"}
+				className={restEnd ? "restDock active" : "restDock"}
+			>
+				<RestTimer until={restEnd} setUntil={setRestEnd} />
 			</div>
 			<ExerciseNames records={records} />
+			<div hidden={section !== "fichas"}>
+				<Routines
+					records={records}
+					busy={busy}
+					templates={extras.templates}
+					change={change}
+					start={(value) => {
+						if (
+							(clock || editing) &&
+							!window.confirm("Substituir a sessão em andamento pela ficha?")
+						)
+							return;
+						reuse(value);
+						setGuided(value.kind === "strength");
+						requestAnimationFrame(startClock);
+					}}
+				/>
+			</div>
 			<form
 				hidden={section !== "workout-form"}
 				id="workout-form"
@@ -378,7 +400,14 @@ export function Training({ timezone }: { timezone: string }) {
 				}}
 			>
 				<fieldset disabled={busy}>
-					<legend>{editing ? "Editar sessão" : "Nova sessão"}</legend>
+					<legend>
+						{editing
+							? "Editar sessão"
+							: clock
+								? "Treino em andamento"
+								: "Nova sessão"}
+					</legend>
+					{guided && <input type="hidden" name="guided" value="1" />}
 					{!editing && (
 						<div className="actions">
 							{clock ? (
@@ -400,7 +429,13 @@ export function Training({ timezone }: { timezone: string }) {
 									>
 										{clock.running ? "Pausar" : "Continuar"}
 									</button>
-									<button type="button" onClick={() => tick(undefined)}>
+									<button
+										type="button"
+										onClick={() => {
+											tick(undefined);
+											setRestEnd(0);
+										}}
+									>
 										Parar cronômetro
 									</button>
 								</>
@@ -419,6 +454,8 @@ export function Training({ timezone }: { timezone: string }) {
 										onClick={() => {
 											const d = extras.draft;
 											if (!d) return;
+											setRestEnd(0);
+											setGuided(d.fields.some(([key]) => key === "guided"));
 											setKind(d.kind);
 											setRows(d.rows);
 											setSeed(null);
@@ -456,7 +493,7 @@ export function Training({ timezone }: { timezone: string }) {
 						</div>
 					)}
 					<div className="controls">
-						<label>
+						<label hidden={guided && !!clock}>
 							Modalidade
 							<select
 								value={kind}
@@ -464,6 +501,7 @@ export function Training({ timezone }: { timezone: string }) {
 								onChange={(e) => {
 									const next =
 										e.target.value === "strength" ? "strength" : "jiu";
+									setGuided(false);
 									setKind(next);
 									setSeed(null);
 									setFormKey((key) => key + 1);
@@ -474,7 +512,7 @@ export function Training({ timezone }: { timezone: string }) {
 								<option value="jiu">Jiu-Jitsu</option>
 							</select>
 						</label>
-						<label>
+						<label hidden={guided && !!clock}>
 							Início no horário deste dispositivo
 							<input
 								name="start"
@@ -486,7 +524,7 @@ export function Training({ timezone }: { timezone: string }) {
 								required
 							/>
 						</label>
-						<label>
+						<label hidden={guided && !!clock}>
 							Duração em minutos
 							<input
 								name="minutes"
@@ -615,185 +653,22 @@ export function Training({ timezone }: { timezone: string }) {
 							</div>
 						</fieldset>
 					)}
-					{Array.from({ length: rows }, (_, i) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: The form adds and removes rows only at the end.
-						<fieldset key={`${kind}-${i}`}>
-							<legend>
-								{kind === "strength" ? `Série ${i + 1}` : `Round ${i + 1}`}
-							</legend>
-							<div className="controls">
-								{kind === "strength" ? (
-									<>
-										<Exercise
-											index={i}
-											records={records}
-											initial={
-												seed?.kind === "strength"
-													? seed.sets[i]?.exercise
-													: undefined
-											}
-										/>
-										<label>
-											Repetições
-											<input
-												name={`reps-${i}`}
-												defaultValue={
-													seed?.kind === "strength"
-														? seed.sets[i]?.reps
-														: undefined
-												}
-												type="number"
-												min="1"
-												max="200"
-												required
-											/>
-										</label>
-										<label>
-											Carga (kg)
-											<input
-												name={`kg-${i}`}
-												defaultValue={
-													seed?.kind === "strength"
-														? seed.sets[i]?.kg
-														: undefined
-												}
-												type="number"
-												min="0"
-												max="1500"
-												step=".01"
-												required
-											/>
-										</label>
-										<label>
-											Repetições em reserva
-											<input
-												name={`rir-${i}`}
-												defaultValue={
-													seed?.kind === "strength"
-														? seed.sets[i]?.rir
-														: undefined
-												}
-												type="number"
-												min="0"
-												max="10"
-											/>
-										</label>
-										{(["muscle", "secondary", "stabilizer"] as const).map(
-											(key) => (
-												<label key={key}>
-													{key === "muscle"
-														? "Músculo primário"
-														: key === "secondary"
-															? "Músculo secundário"
-															: "Estabilizador (sem carga)"}
-													<select
-														name={`${key}-${i}`}
-														defaultValue={
-															seed?.kind === "strength"
-																? seed.sets[i]?.[key]
-																: undefined
-														}
-													>
-														<option value="">Sem indicação</option>
-														{Object.entries(muscles).map(([value, label]) => (
-															<option key={value} value={value}>
-																{label}
-															</option>
-														))}
-													</select>
-												</label>
-											),
-										)}
-										<details>
-											<summary>Distribuição de carga</summary>
-											{(["coefficient", "secondaryCoefficient"] as const).map(
-												(k) => (
-													<label key={k}>
-														{k === "coefficient"
-															? "Peso primário"
-															: "Peso secundário"}
-														<input
-															type="number"
-															name={`${k}-${i}`}
-															step=".05"
-															min={0}
-															max={1}
-															defaultValue={
-																seed?.kind === "strength"
-																	? seed.sets[i]?.[k]
-																	: undefined
-															}
-															placeholder={k === "coefficient" ? "1" : "0,5"}
-														/>
-													</label>
-												),
-											)}
-											<p>
-												Coeficientes de séries equivalentes. Não medem ativação
-												muscular.
-											</p>
-										</details>
-										<label>
-											Lado
-											<select
-												name={`side-${i}`}
-												defaultValue={
-													seed?.kind === "strength"
-														? seed.sets[i]?.side
-														: undefined
-												}
-											>
-												<option value="">Sem indicação</option>
-												<option value="both">Ambos</option>
-												<option value="left">Esquerdo</option>
-												<option value="right">Direito</option>
-											</select>
-										</label>
-										<label>
-											Descanso (s)
-											<input
-												name={`pause-${i}`}
-												type="number"
-												min="0"
-												max="1800"
-												defaultValue={
-													seed?.kind === "strength"
-														? seed.sets[i]?.rest
-														: undefined
-												}
-											/>
-										</label>
-										<label>
-											RPE da série
-											<input
-												name={`effort-${i}`}
-												type="number"
-												min="0"
-												max="10"
-												step=".5"
-												defaultValue={
-													seed?.kind === "strength"
-														? seed.sets[i]?.rpe
-														: undefined
-												}
-											/>
-										</label>
-										<label>
-											Aquecimento{" "}
-											<input
-												name={`warmup-${i}`}
-												defaultChecked={
-													seed?.kind === "strength"
-														? seed.sets[i]?.warmup
-														: undefined
-												}
-												type="checkbox"
-												className="warmup"
-											/>
-										</label>
-									</>
-								) : (
-									<>
+					{kind === "strength" ? (
+						<SetEditor
+							records={records}
+							seed={seed?.kind === "strength" ? seed : undefined}
+							draft={draft}
+							planning={editing}
+							guided={guided}
+							onRest={clock?.running ? setRestEnd : undefined}
+						/>
+					) : (
+						<>
+							{Array.from({ length: rows }, (_, i) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: The form adds and removes rows only at the end.
+								<fieldset key={`${kind}-${i}`}>
+									<legend>{`Round ${i + 1}`}</legend>
+									<div className="controls">
 										<label>
 											Duração (s)
 											<input
@@ -823,32 +698,28 @@ export function Training({ timezone }: { timezone: string }) {
 												max="1800"
 											/>
 										</label>
-									</>
+									</div>
+								</fieldset>
+							))}
+							<div className="actions">
+								<button
+									type="button"
+									disabled={rows >= 50}
+									onClick={() => setRows((n) => n + 1)}
+								>
+									Adicionar round
+								</button>
+								{rows > 0 && (
+									<button type="button" onClick={() => setRows((n) => n - 1)}>
+										Remover última linha
+									</button>
 								)}
 							</div>
-						</fieldset>
-					))}
-					<div className="actions">
-						<button
-							type="button"
-							disabled={rows >= (kind === "strength" ? 100 : 50)}
-							onClick={() => setRows((n) => n + 1)}
-						>
-							{kind === "strength" ? "Adicionar série" : "Adicionar round"}
-						</button>
-						{rows > (kind === "strength" ? 1 : 0) && (
-							<button type="button" onClick={() => setRows((n) => n - 1)}>
-								Remover última linha
-							</button>
-						)}
-					</div>
+						</>
+					)}
 					<label>
 						Observações
-						<textarea
-							name="notes"
-							maxLength={600}
-							defaultValue={editing ? seed?.notes : undefined}
-						/>
+						<textarea name="notes" maxLength={600} defaultValue={seed?.notes} />
 					</label>
 					{editing && (
 						<button type="button" onClick={reset}>

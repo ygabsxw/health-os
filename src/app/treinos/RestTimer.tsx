@@ -1,39 +1,48 @@
 "use client";
 import { useEffect, useState } from "react";
-export function RestTimer() {
-	const [until, setUntil] = useState(0);
-	const [left, setLeft] = useState(0);
+
+export function RestTimer({
+	until,
+	setUntil,
+}: {
+	until: number;
+	setUntil: (end: number) => void;
+}) {
+	const [now, setNow] = useState(Date.now);
 	useEffect(() => {
 		if (!until) return;
-		const timer = window.setInterval(() => {
-			const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-			setLeft(seconds);
-			if (!seconds) setUntil(0);
-		}, 250);
+		function update() {
+			const current = Date.now();
+			setNow(current);
+			if (current >= until) setUntil(0);
+		}
+		update();
+		const timer = window.setInterval(update, 500);
 		return () => window.clearInterval(timer);
-	}, [until]);
-	return (
-		<div className="actions">
-			<button
-				type="button"
-				onClick={() => {
-					setUntil(Date.now() + 90000);
-					setLeft(90);
-				}}
-			>
-				Descanso de 90 s
+	}, [until, setUntil]);
+	const left = Math.max(0, Math.ceil((until - now) / 1000));
+	return until ? (
+		<div className="restActive">
+			<span role="timer">
+				Descanso{" "}
+				<b>
+					{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+				</b>
+			</span>
+			<button type="button" onClick={() => setUntil(until + 15000)}>
+				+15 s
 			</button>
-			{left > 0 && (
-				<button
-					type="button"
-					onClick={() => {
-						setUntil(0);
-						setLeft(0);
-					}}
-				>
-					{left} s · parar
-				</button>
-			)}
+			<button type="button" onClick={() => setUntil(0)}>
+				Pular
+			</button>
 		</div>
+	) : (
+		<button
+			type="button"
+			className="restManual"
+			onClick={() => setUntil(Date.now() + 90000)}
+		>
+			Descanso de 90 s
+		</button>
 	);
 }

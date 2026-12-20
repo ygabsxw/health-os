@@ -481,6 +481,10 @@ export function Dashboard({ timezone }: { timezone: string }) {
 									<Icon name="food" />
 									Refeição
 								</a>
+								<a href="/treinos#fichas">
+									<Icon name="journal" />
+									Ficha
+								</a>
 								<a href="/treinos#workout-form">
 									<Icon name="lift" />
 									Treino
@@ -519,13 +523,14 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						<>
 							{page === "today" && (
 								<>
-									<h2 className="groupTitle firstTitle">Visão geral</h2>
-									<Summary row={row} models={data.models} select={view} />
-									<Battery
-										key={dateKey + String(sample)}
-										day={dateKey}
-										demo={sample}
-									/>
+									<div className="vitals">
+										<Summary row={row} models={data.models} select={view} />
+										<Battery
+											key={dateKey + String(sample)}
+											day={dateKey}
+											demo={sample}
+										/>
+									</div>
 									<div className="pair">
 										<Week
 											days={rows}

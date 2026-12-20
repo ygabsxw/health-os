@@ -45,3 +45,6 @@ test-results/
 certificates
 .vinext/
 .cloudflare/
+
+# Pares de fotos públicas do catálogo de exercícios
+!/public/exercises/*/[01].jpg

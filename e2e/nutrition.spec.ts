@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { build } from "vite";
@@ -45,10 +46,26 @@ test("nutrition is private, and manual registration calculates a meal in the bro
 	await page.route("**/nutrition-fixture", (route) =>
 		route.fulfill({
 			contentType: "text/html",
-			body: "<!doctype html><div id=fixture></div>",
+			body: "<!doctype html><main class=lab><section class=workspace><h1>Nutrição</h1><div id=fixture style=display:contents></div></section></main>",
 		}),
 	);
 	await page.goto("/nutrition-fixture");
+	await page.addStyleTag({
+		content: (
+			await Promise.all(
+				[
+					"node_modules/tailwindcss/preflight.css",
+					"src/app/style.css",
+					"src/app/interface.css",
+					"src/app/studio.css",
+					"src/app/lab/lab.css",
+					"src/app/treinos/training.css",
+				].map(async (file) =>
+					(await readFile(file, "utf8")).replace(/@(import|source)[^;]+;/g, ""),
+				),
+			)
+		).join("\n"),
+	});
 	await page.addScriptTag({ content: output.output[0].code });
 	await page.getByRole("button", { name: "Meus alimentos" }).click();
 	await page.getByLabel("Nome", { exact: true }).fill("Alimento sintético");
@@ -64,6 +81,30 @@ test("nutrition is private, and manual registration calculates a meal in the bro
 		.getByRole("combobox", { name: "Alimento", exact: true })
 		.selectOption({ label: "Alimento sintético" });
 	await page.getByLabel("Porção (g)").fill("75");
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.getByLabel("Buscar alimento").fill("arroz");
+	await page.getByRole("button", { name: /Arroz branco cozido/ }).click();
+	await expect(page.locator(".macroPreview")).toContainText("280 kcal");
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(390);
+	if (process.env.HEALTH_PREVIEW)
+		await page.locator(".portions").screenshot({ path: "/tmp/hos-nutri.png" });
+	await page.getByRole("button", { name: "Remover porção 2" }).click();
+	await expect(page.locator(".macroPreview")).toContainText("150 kcal");
+	await page.getByLabel("Buscar alimento").fill("Iogurte de teste");
+	await page.getByText("+ Cadastrar pelo rótulo").click();
+	const label = page.getByRole("dialog");
+	await label.getByLabel(/Peso da porção/).fill("160");
+	await label.getByLabel(/Calorias/).fill("80");
+	await label.getByText("Salvar e adicionar").click();
+	await expect(page.locator(".macroPreview")).toContainText("230 kcal");
+	await page
+		.getByRole("combobox", { name: "Medida", exact: true })
+		.selectOption("serving");
+	await page.getByText("0,5", { exact: true }).click();
+	await expect(page.locator(".macroPreview")).toContainText("190 kcal");
+	await page.getByRole("button", { name: "Remover porção 2" }).click();
 	await page.getByRole("button", { name: "Registrar refeição" }).click();
 	const totals = page.getByRole("region", { name: "Totais do dia" });
 	await expect(totals.getByText("150 kcal")).toBeVisible();

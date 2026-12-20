@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { build } from "vite";
@@ -43,10 +44,26 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	await page.route("**/training-fixture", (route) =>
 		route.fulfill({
 			contentType: "text/html",
-			body: "<!doctype html><div id=fixture></div>",
+			body: "<!doctype html><main class=lab><section class=workspace><h1>Treinos</h1><div id=fixture style=display:contents></div></section></main>",
 		}),
 	);
 	await page.goto("/training-fixture");
+	await page.addStyleTag({
+		content: (
+			await Promise.all(
+				[
+					"node_modules/tailwindcss/preflight.css",
+					"src/app/style.css",
+					"src/app/interface.css",
+					"src/app/studio.css",
+					"src/app/lab/lab.css",
+					"src/app/treinos/training.css",
+				].map(async (file) =>
+					(await readFile(file, "utf8")).replace(/@(import|source)[^;]+;/g, ""),
+				),
+			)
+		).join("\n"),
+	});
 	await page.addScriptTag({ content: output.output[0].code });
 	const form = page.locator("#workout-form");
 	await form.locator("[name=start]").fill("2026-01-01T08:00");
@@ -60,15 +77,21 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	await expect(form.getByLabel("Exercício")).toHaveValue("Supino");
 	await form.getByLabel("Repetições", { exact: true }).fill("6");
 	await form.getByLabel("Carga (kg)").fill("60");
+	await form.getByText("Detalhes da série 1").click();
 	await form.getByLabel("Músculo primário").selectOption("chest");
 	await form.getByRole("button", { name: "Registrar nesta aba" }).click();
 	await expect(page.getByText("Treino registrado nesta aba.")).toBeVisible();
-	await page.getByText("Templates de treino", { exact: true }).click();
+	await page.getByRole("button", { name: "Fichas", exact: true }).click();
+	await page
+		.getByText("Criar a partir de uma sessão e organizar fichas", {
+			exact: true,
+		})
+		.click();
 	await page
 		.getByRole("combobox", { name: "Sessão", exact: true })
 		.selectOption({ index: 1 });
-	await page.getByLabel("Nome do template").fill("A");
-	await page.getByRole("button", { name: "Salvar template" }).click();
+	await page.getByLabel("Nome da nova ficha").fill("A");
+	await page.getByRole("button", { name: "Criar ficha da sessão" }).click();
 	await page.getByRole("button", { name: "Usar A", exact: true }).click();
 	await expect(form.getByLabel("Exercício")).toHaveValue("Supino");
 	await page.getByRole("button", { name: "Histórico", exact: true }).click();
@@ -121,6 +144,65 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	await page.locator("input[type=file]").setInputFiles(file);
 	await expect(
 		page.getByText("Nenhuma atividade nova encontrada."),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Fichas", exact: true }).click();
+	await page.getByRole("button", { name: "+ Nova ficha" }).click();
+	const editor = page.locator(".routineBuilder");
+	await editor.getByLabel("Nome da ficha").fill("Peito");
+	await editor
+		.getByLabel("Exercício", { exact: true })
+		.fill("Supino com halteres");
+	await editor.getByLabel("Repetições", { exact: true }).fill("10");
+	await editor.getByLabel("Carga (kg)").fill("20");
+	await editor.getByText("+ Adicionar série").click();
+	await expect(editor.getByLabel("Carga (kg)").last()).toHaveValue("20");
+	await editor.getByText("+ Adicionar exercício").click();
+	await editor.getByLabel("Buscar exercício").fill("crucifixo");
+	await editor.getByRole("button", { name: /Crucifixo com halteres/ }).click();
+	await editor.getByLabel("Repetições", { exact: true }).last().fill("12");
+	await editor.getByLabel("Carga (kg)").last().fill("8");
+	await editor.getByText("Salvar ficha").click();
+	const shelf = page
+		.locator(".routineShelf article")
+		.filter({ has: page.getByRole("heading", { name: "Peito", exact: true }) });
+	await expect(shelf.getByText("2 exercícios · 3 séries")).toBeVisible();
+	await shelf.locator(".motion summary").first().click();
+	const photos = shelf.locator(".motion[open] img");
+	await photos.first().scrollIntoViewIfNeeded();
+	await expect
+		.poll(() =>
+			photos.evaluateAll(
+				(nodes) =>
+					nodes.filter(
+						(n) => n instanceof HTMLImageElement && n.naturalWidth > 0,
+					).length,
+			),
+		)
+		.toBe(2);
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(390);
+	if (process.env.HEALTH_PREVIEW)
+		await shelf.screenshot({ path: "/tmp/hos-ficha.png" });
+	await shelf.getByText("Iniciar treino").click();
+	await expect(form.getByText("Pausar")).toBeVisible();
+	await form
+		.getByRole("checkbox", { name: /Concluir série 1 de Supino/ })
+		.check();
+	await expect(form.getByText("1 de 3 séries feitas")).toBeVisible();
+	expect(
+		await page.evaluate(() => document.documentElement.scrollWidth),
+	).toBeLessThanOrEqual(390);
+	await expect(page.getByRole("timer")).toBeVisible();
+	await page.getByText("Pular", { exact: true }).click();
+	await expect(page.getByRole("timer")).toBeHidden();
+	if (process.env.HEALTH_PREVIEW)
+		await form.locator(".liftEditor").screenshot({ path: "/tmp/hos-sets.png" });
+	await form.getByText("Parar cronômetro").click();
+	await form.locator("[name=start]").fill("2026-01-01T12:00");
+	await form.getByRole("button", { name: "Registrar nesta aba" }).click();
+	await expect(
+		page.getByText("1 série de trabalho · 200 kg × reps"),
 	).toBeVisible();
 	expect(methods).toEqual(["GET"]);
 });

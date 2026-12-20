@@ -67,8 +67,8 @@ export function TrainingHistory({
 	const found = records.find((r) => r.id === templateSession);
 	return (
 		<>
-			<details hidden={section !== "workout-form"}>
-				<summary>Templates de treino</summary>
+			<details hidden={section !== "fichas"}>
+				<summary>Criar a partir de uma sessão e organizar fichas</summary>
 				<p>
 					Salve uma sessão como modelo para preencher o formulário em outro dia.
 				</p>
@@ -89,7 +89,7 @@ export function TrainingHistory({
 						</select>
 					</label>
 					<label>
-						Nome do template
+						Nome da nova ficha
 						<input
 							value={name}
 							onChange={(e) => setName(e.target.value)}
@@ -114,7 +114,7 @@ export function TrainingHistory({
 								setName("");
 						}}
 					>
-						Salvar template
+						Criar ficha da sessão
 					</button>
 				</div>
 				{extras.templates.map((t) => (
@@ -145,7 +145,7 @@ export function TrainingHistory({
 							Duplicar
 						</button>
 						<details>
-							<summary>Editar modelo</summary>
+							<summary>Organizar ficha</summary>
 							<form
 								className="controls"
 								onSubmit={(e) => {
@@ -199,7 +199,7 @@ export function TrainingHistory({
 									</select>
 								</label>
 								<button type="submit" disabled={busy}>
-									Atualizar modelo
+									Atualizar ficha
 								</button>
 							</form>
 						</details>

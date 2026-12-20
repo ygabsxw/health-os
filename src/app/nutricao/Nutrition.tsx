@@ -25,6 +25,7 @@ import {
 } from "@/validation/nutrition";
 import { Habits } from "./Habits";
 import { MultimodalIntake } from "./MultimodalIntake";
+import { Portions } from "./Portions";
 
 const format = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const ref = (id: string, revision: number) => `${id}:${revision}`;
@@ -52,6 +53,13 @@ function Totals({
 					</dd>
 					{goals?.[key] != null && (
 						<small>
+							{amount !== null && Number(goals[key]) > 0 && (
+								<progress
+									max={Number(goals[key])}
+									value={amount}
+									aria-label={nutrientLabels[key]}
+								/>
+							)}
 							Meta {goals[key]} {nutrientUnit(key)}
 						</small>
 					)}
@@ -76,7 +84,6 @@ export function Nutrition({
 	const [localFavorites, setFavorites] = useState<FavoriteRecord[]>([]);
 	const [localSweat, setSweat] = useState<SweatRecord[]>([]);
 	const [hidden, hide] = useState<string[]>([]);
-	const [choices, choose] = useState<Record<number, string>>({});
 	useEffect(() => {
 		function sync() {
 			if (location.hash === "#habits") setMode("habits");
@@ -101,8 +108,6 @@ export function Nutrition({
 	const [editingMeal, setEditingMeal] = useState<MealRecord | null>(null);
 	const [foodForm, setFoodForm] = useState(0);
 	const [mealForm, setMealForm] = useState(0);
-	const [rows, setRows] = useState([0]);
-	const lastRow = useRef(0);
 	const retry = useRef<{ signature: string; id: string } | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [loading, setLoading] = useState(true);
@@ -160,7 +165,9 @@ export function Nutrition({
 	].filter((item) => !hidden.includes(`sweat${item.id}`));
 	const week = [
 		...(library?.history ?? []).filter(
-			(item) => !localMeals.some((v) => v.id === item.id),
+			(item) =>
+				!library?.meals.some((m) => m.id === item.id) &&
+				!localMeals.some((v) => v.id === item.id),
 		),
 		...(library?.meals ?? []).filter(
 			(meal) => !localMeals.some((local) => local.id === meal.id),
@@ -226,21 +233,21 @@ export function Nutrition({
 		setMode("catalog");
 	}
 	function openMeal(value: MealRecord | null) {
+		if (value)
+			requestAnimationFrame(() =>
+				document
+					.getElementById("meal-form")
+					?.scrollIntoView({ block: "start" }),
+			);
 		setEditingMeal(value);
 		setRecipeDraft(null);
-		choose({});
 		setMealForm((n) => n + 1);
 		setMode("diary");
-		setRows(value?.items.map((_, index) => index) ?? [0]);
-		lastRow.current = value ? value.items.length - 1 : 0;
 	}
 	function openRecipe(value: RecipeRecord | null) {
 		setEditingRecipe(value);
-		choose({});
 		setMealForm((n) => n + 1);
 		setMode("recipes");
-		setRows(value?.items.map((_, index) => index) ?? [0]);
-		lastRow.current = value ? value.items.length - 1 : 0;
 	}
 	function fillMealFromRecipe(recipe: RecipeRecord, servings: number) {
 		if (!Number.isFinite(servings) || servings <= 0 || servings > 100) return;
@@ -249,8 +256,6 @@ export function Nutrition({
 			name: recipe.name,
 			items: recipePortions(recipe.items, recipe.servings, servings),
 		});
-		setRows(recipe.items.map((_, index) => index));
-		lastRow.current = recipe.items.length - 1;
 	}
 	function fillMealFromDraft(
 		name: string,
@@ -269,18 +274,20 @@ export function Nutrition({
 		if (!resolved.length) return;
 		openMeal(null);
 		setRecipeDraft({ name, items: resolved });
-		setRows(resolved.map((_, index) => index));
-		lastRow.current = resolved.length - 1;
+	}
+	async function createFood(value: Food) {
+		let id: string | undefined;
+		await save(
+			{ kind: "food", id: crypto.randomUUID(), previous: 0, value },
+			(savedId) => {
+				id = savedId;
+			},
+		);
+		return id;
 	}
 	async function saveBarcodeFood(food: Food, grams: number) {
-		const id = crypto.randomUUID();
-		const ok = await save({
-			kind: "food",
-			id,
-			previous: 0,
-			value: food,
-		});
-		if (!ok) return;
+		const id = await createFood(food);
+		if (!id) return;
 		const created: FoodRecord = { ...food, id, revision: 1 };
 		fillMealFromDraft(
 			food.name.slice(0, 80),
@@ -288,7 +295,10 @@ export function Nutrition({
 			created,
 		);
 	}
-	async function save(input: NutritionCommand) {
+	async function save(
+		input: NutritionCommand,
+		onCreated?: (id: string) => void,
+	) {
 		const signature = JSON.stringify({
 			...input,
 			id: input.previous || input.kind === "favorite" ? input.id : null,
@@ -451,8 +461,10 @@ export function Nutrition({
 				if (target === "recipe") openRecipe(null);
 			}
 			retry.current = null;
-			if (command.kind === "food") openFood(null);
-			else if (command.kind === "meal") openMeal(null);
+			if (command.kind === "food") {
+				if (onCreated) onCreated(id);
+				else openFood(null);
+			} else if (command.kind === "meal") openMeal(null);
 			else if (command.kind === "recipe") openRecipe(null);
 			setNotice(
 				persist && !localOnly
@@ -821,20 +833,18 @@ export function Nutrition({
 						</div>
 					) : (
 						<form
+							id="meal-form"
 							key={mealForm}
 							onSubmit={(event) => {
 								event.preventDefault();
 								const data = new FormData(event.currentTarget);
-								const items = rows.map((row) => {
-									const source = options.get(String(data.get(`food-${row}`)));
+								const weights = data.getAll("weight");
+								const items = data.getAll("food").map((key, i) => {
+									const source = options.get(String(key));
 									return {
 										foodId: source?.id,
 										foodRevision: source?.revision,
-										grams:
-											Number(data.get(`grams-${row}`)) *
-											(data.get(`unit-${row}`) === "serving"
-												? (source?.serving?.grams ?? 1)
-												: 1),
+										grams: Number(weights[i]),
 									};
 								});
 								const recipeMode = mode === "recipes";
@@ -902,6 +912,26 @@ export function Nutrition({
 								)}
 								{mode === "diary" && (
 									<>
+										<div className="portionSteps">
+											{["Café da manhã", "Almoço", "Lanche", "Jantar"].map(
+												(name) => (
+													<button
+														key={name}
+														type="button"
+														onClick={(e) => {
+															const field =
+																e.currentTarget.form?.elements.namedItem(
+																	"name",
+																);
+															if (field instanceof HTMLInputElement)
+																field.value = name;
+														}}
+													>
+														{name}
+													</button>
+												),
+											)}
+										</div>
 										<datalist id="meal-names">
 											{["Café da manhã", "Almoço", "Jantar", "Lanche"].map(
 												(name) => (
@@ -919,104 +949,12 @@ export function Nutrition({
 										</label>
 									</>
 								)}
-								<label>
-									Pesquisar alimentos · favoritos e recentes primeiro
-									<input
-										type="search"
-										value={query}
-										onChange={(e) => setQuery(e.target.value)}
-										placeholder="Nome ou apelido"
-									/>
-								</label>
-								{rows.map((row) => {
-									const saved = seed?.items[row];
-									const selected =
-										choices[row] ??
-										(saved ? ref(saved.foodId, saved.foodRevision) : "");
-									const portion = options.get(selected)?.serving;
-									return (
-										<div className="controls" key={row}>
-											<label>
-												Alimento
-												<select
-													name={`food-${row}`}
-													required
-													value={selected}
-													onChange={(e) =>
-														choose({ ...choices, [row]: e.target.value })
-													}
-												>
-													<option value="">Selecione</option>
-													{[...options.entries()]
-														.filter(
-															([key, item]) =>
-																key === selected || matches(item),
-														)
-														.map(([key, item]) => (
-															<option key={key} value={key}>
-																{item.name}
-																{foods.some(
-																	(food) => ref(food.id, food.revision) === key,
-																)
-																	? ""
-																	: ` · revisão ${item.revision}`}
-															</option>
-														))}
-												</select>
-											</label>
-											<label>
-												{portion
-													? "Quantidade na medida selecionada"
-													: "Porção (g)"}
-												<input
-													name={`grams-${row}`}
-													type="number"
-													required
-													min=".000001"
-													max="10000"
-													step="any"
-													defaultValue={saved?.grams}
-												/>
-											</label>
-											{portion && (
-												<label>
-													Medida
-													<select key={selected} name={`unit-${row}`}>
-														<option value="g">Gramas</option>
-														<option value="serving">
-															{portion.name} ({portion.grams} g)
-														</option>
-													</select>
-												</label>
-											)}
-											{rows.length > 1 && (
-												<div className="actions">
-													<button
-														type="button"
-														onClick={() =>
-															setRows((current) =>
-																current.filter((key) => key !== row),
-															)
-														}
-													>
-														Remover porção
-													</button>
-												</div>
-											)}
-										</div>
-									);
-								})}
+								<Portions
+									createFood={createFood}
+									options={options}
+									seed={seed?.items}
+								/>
 								<div className="actions">
-									<button
-										type="button"
-										disabled={rows.length >= 40}
-										onClick={() => {
-											const key = ++lastRow.current;
-											setRows((current) => [...current, key]);
-										}}
-									>
-										Adicionar porção
-									</button>
 									{editingMeal && (
 										<button type="button" onClick={() => openMeal(null)}>
 											Cancelar edição

@@ -1,0 +1,803 @@
+/* Superfícies, navegação e hierarquia */
+@media screen {
+	html:root {
+		--canvas: #090b10;
+		--sheet: #15181f;
+		--edge: #ffffff17;
+		--secondary: #a7afbe;
+		--iris: #b2b2ff;
+		--text: #f8f9fb;
+	}
+	body {
+		font-family:
+			-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui,
+			sans-serif;
+	}
+	main:is(.lab, .journal, .eb),
+	main.dashboard:not(.daylight) {
+		background:
+			radial-gradient(ellipse 65% 510px at 70% 0, #333c602e, transparent),
+			var(--canvas);
+	}
+	main.dashboard:not(.daylight) {
+		--accent: #67edc3;
+		--violet: #a5a4ff;
+		--amber: #ffad74;
+		--rail: #151820;
+	}
+	body .sectionNav {
+		--navBg: #0e1016;
+		--selected: #ffffff0d;
+		--navActive: #fff;
+	}
+	body .daylight .sectionNav {
+		--navBg: #fff;
+		--selected: #eeebff;
+		--navActive: #5745bd;
+	}
+	body .sectionNav [aria-current] svg {
+		color: var(--violet, var(--iris));
+	}
+	body .sideMenu {
+		background:
+			linear-gradient(150deg, #8280dc0d, transparent 30%), var(--navBg);
+	}
+	body .sideMenu [aria-current] {
+		box-shadow: inset 0 0 0 1px #9796fa1a;
+	}
+	body .sectionNav :is(button, a) {
+		font-weight: 500;
+	}
+	body .sectionNav :is(button, a),
+	.lab .workspace button,
+	.dashboard .tile {
+		transition:
+			background 0.16s ease,
+			box-shadow 0.16s ease,
+			transform 0.16s ease;
+	}
+	body .sectionNav :is(button, a):active,
+	.lab button:active,
+	.dashboard button.tile:active {
+		transform: scale(0.98);
+	}
+	body .dashboard .top {
+		border: 0;
+		padding-bottom: 8px;
+	}
+	body .dashboard .heading {
+		margin-block: 18px;
+	}
+	body main:is(.lab, .eb, .journal) h1,
+	body .dashboard .heading h1 {
+		font-size: clamp(32px, 3vw, 46px);
+		font-weight: 620;
+		letter-spacing: -0.055em;
+	}
+	.dashboard .tools button,
+	.dashboard .dates button,
+	.dashboard .dates input,
+	.dashboard .actionRail > button,
+	.dashboard .actionRail .addEntry summary {
+		border-radius: 24px;
+	}
+	.dashboard .actionRail > .cta,
+	.lab .workspace button.primary {
+		background: #ebeaff;
+		color: #17172c;
+		border: 0;
+		box-shadow: inset 0 1px #fff5;
+	}
+	.dashboard .vitals {
+		border-radius: 30px;
+		border: 1px solid var(--line);
+		background:
+			radial-gradient(ellipse at 5% 0, #42ecc419, transparent 48%),
+			radial-gradient(ellipse at 50% 0, #9181ff30, transparent 56%),
+			radial-gradient(ellipse at 100% 0, #ee925222, transparent 44%),
+			var(--panel);
+		margin-bottom: 18px;
+		box-shadow:
+			inset 0 1px #ffffff07,
+			0 18px 46px #00000012;
+	}
+	.dashboard .vitals .metrics {
+		margin: 0;
+		gap: 0;
+		padding: 10px;
+	}
+	.dashboard .vitals .metric {
+		background: transparent;
+		border: 0;
+		box-shadow: none;
+		padding: 20px 10px;
+		justify-content: start;
+	}
+	.dashboard .vitals .metric:hover {
+		background: #9fa5bf0b;
+	}
+	.vitals .metric .metricTitle {
+		justify-content: center;
+		gap: 7px;
+		font-weight: 550;
+	}
+	.vitals .metricTitle svg:last-child {
+		display: none;
+	}
+	.vitals .metricTitle svg:first-child {
+		width: 17px;
+	}
+	.dashboard .vitals .dial {
+		width: clamp(122px, 11vw, 176px);
+		margin-block: 7px;
+	}
+	.dashboard .vitals .dial strong {
+		font-size: clamp(29px, 2.35vw, 40px);
+		font-weight: 590;
+	}
+	.vitals .metric .dial svg {
+		filter: drop-shadow(
+			0 0 14px color-mix(in srgb, var(--tone) 22%, transparent)
+		);
+	}
+	.vitals .coverage {
+		font-variant-numeric: tabular-nums;
+	}
+	.dashboard .vitals .batteryStrip {
+		background: transparent;
+		border: 0;
+		border-top: 1px solid var(--line);
+		box-shadow: none;
+		border-radius: 0;
+		margin: 0 24px;
+		padding: 21px 6px;
+	}
+	.dashboard .vitals .batteryStrip:hover {
+		color: var(--violet);
+	}
+	.dashboard .vitals .batteryStrip .spark {
+		height: 68px;
+	}
+	body .dashboard .tile:not(.metric, .batteryStrip),
+	body main.lab .workspace > :is(form, details, section:not(.coach-stack)),
+	main.journal .jPanel,
+	main.eb .eb-grid > section {
+		border-radius: 24px;
+		box-shadow: inset 0 1px #ffffff06;
+	}
+	main.lab .workspace nav.toggle {
+		border-radius: 18px;
+		border: 1px solid var(--line);
+		background: #ffffff06;
+		gap: 4px;
+		padding: 5px;
+	}
+	main.lab .workspace nav.toggle button[aria-pressed="true"] {
+		color: var(--text);
+		background: #ffffff13;
+		box-shadow:
+			inset 0 1px #ffffff12,
+			0 3px 12px #0002;
+	}
+	main.lab .workspace nav.toggle button {
+		min-height: 44px;
+	}
+	main.lab
+		.workspace
+		:is(
+			input:not([type="radio"], [type="checkbox"], [type="range"]),
+			textarea,
+			select
+		) {
+		border-radius: 13px;
+		border-color: #ffffff15;
+		background: #090b118a;
+		box-shadow: inset 0 1px 4px #0001;
+	}
+	main.lab .workspace :is(input, textarea, select):focus-visible {
+		outline: 2px solid #a9b4ff;
+		outline-offset: 1px;
+	}
+	main.lab .workspace label {
+		color: #b3bbca;
+		font-weight: 500;
+	}
+	main.lab .workspace .primary {
+		border-radius: 15px;
+		min-height: 48px;
+	}
+	main.lab .workspace .actions button:not(.primary) {
+		background: #ffffff09;
+		border-color: #ffffff13;
+		border-radius: 14px;
+	}
+	main.lab .workspace div.actions button[aria-pressed="true"] {
+		background: #a5a4ff33;
+		color: #d9dcff;
+	}
+	main.lab .workspace :is(.nutrition-card, .experiment, .training-import) {
+		border-radius: 18px;
+		background: #ffffff04;
+		border-color: var(--line);
+	}
+	main.lab .workspace .nutrition-totals > div {
+		background: none;
+		border: 0;
+		border-radius: 0;
+		border-left: 2px solid var(--macro, #979db5);
+		padding: 4px 12px;
+	}
+	main.lab .workspace .nutrition-totals > div:nth-child(1),
+	.macroPreview span:nth-child(1) {
+		--macro: #b7b6ff;
+	}
+	main.lab .workspace .nutrition-totals > div:nth-child(2),
+	.macroPreview span:nth-child(2) {
+		--macro: #68e7c4;
+	}
+	main.lab .workspace .nutrition-totals > div:nth-child(3),
+	.macroPreview span:nth-child(3) {
+		--macro: #ffc087;
+	}
+	main.lab .workspace .nutrition-totals > div:nth-child(4),
+	.macroPreview span:nth-child(4) {
+		--macro: #f8a4cb;
+	}
+	main.lab .nutrition-totals dd {
+		color: var(--text);
+		font-size: clamp(18px, 2vw, 26px);
+		font-weight: 550;
+	}
+	.nutrition-totals progress,
+	.liftEditor progress {
+		display: block;
+		width: 100%;
+		height: 6px;
+		margin: 10px 0;
+		accent-color: var(--macro, #64ebbd);
+		border-radius: 8px;
+		overflow: hidden;
+	}
+	progress::-webkit-progress-bar {
+		background: #ffffff12;
+	}
+	progress::-webkit-progress-value {
+		background: var(--macro, #64ebbd);
+		border-radius: 8px;
+	}
+}
+/* Registro de treino e alimentação */
+.routineShelf,
+.routineBuilder,
+.routineTiles,
+.liftEditor,
+.portions {
+	display: grid;
+	gap: 16px;
+	min-width: 0;
+}
+.lab .routineBuilder,
+.routineTiles article,
+.routineHero {
+	background: var(--sheet);
+	border: 1px solid var(--edge);
+	padding: var(--inset);
+	border-radius: 24px;
+	min-width: 0;
+}
+.routineHero {
+	background:
+		radial-gradient(ellipse at 94% 0, #8d85ff33, transparent 70%), var(--sheet);
+	padding: clamp(20px, 3vw, 40px);
+}
+.liftHead,
+.routineHero,
+.liftSort,
+.setGrid,
+.portionSteps,
+.foodMatches {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.liftHead,
+.routineHero {
+	justify-content: space-between;
+}
+.routineHero,
+.foodMatches,
+.portionSteps {
+	flex-wrap: wrap;
+}
+.lab .routineHero .primary {
+	width: auto;
+	padding-inline: 22px;
+}
+.routineTiles {
+	grid-template-columns: repeat(auto-fit, minmax(min(390px, 100%), 1fr));
+}
+.routineTiles article {
+	display: flex;
+	flex-direction: column;
+}
+:where(.routineTiles) .liftHead small {
+	white-space: nowrap;
+}
+.routineTiles .routineItem {
+	padding-top: 16px;
+	margin-top: 16px;
+	border-top: 1px solid var(--line);
+}
+:where(.routineTiles) .routineItem b {
+	font-weight: 560;
+}
+.lab .routineShelf .actions {
+	margin-top: auto;
+	padding-top: 16px;
+	margin-bottom: 0;
+}
+.routineTiles .actions .primary {
+	flex: 1;
+	width: auto;
+}
+.routineBuilder .routineMeta,
+.portionGrid {
+	display: grid;
+	gap: 12px;
+	grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+	margin-block: 12px;
+}
+.liftEditor,
+.portions {
+	margin: 22px 0;
+}
+.liftEditor progress {
+	margin: 0;
+}
+.liftHead > label {
+	flex: 1;
+}
+.liftHead > span,
+.liftHead small,
+.picker small,
+.foodMatches small {
+	color: var(--muted);
+	font-size: 13px;
+}
+.liftBlock,
+.portionLine,
+.macroPreview {
+	background: #ffffff04;
+	border: 1px solid var(--line);
+	border-radius: 18px;
+	padding: clamp(12px, 2vw, 20px);
+	min-width: 0;
+}
+.liftBlock .liftHead {
+	align-items: end;
+}
+.liftSort {
+	gap: 4px;
+	padding-bottom: 6px;
+}
+.liftSort button,
+.setGrid button,
+.portionLine button,
+.setGrid .setCheck {
+	display: grid;
+	place-items: center;
+	min-width: 36px;
+	min-height: 38px;
+	color: var(--muted);
+	border-radius: 12px;
+	background: #ffffff09;
+}
+.lab .motion {
+	padding: 12px 0;
+	border: 0;
+}
+.motion summary {
+	color: var(--iris);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+	min-height: 36px;
+}
+.motion summary::-webkit-details-marker {
+	display: none;
+}
+.motion :where(summary) span {
+	margin-left: auto;
+	color: var(--muted);
+	font-size: 13px;
+}
+.motion[open] summary svg {
+	transform: rotate(90deg);
+}
+.frames {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+.frames figure {
+	position: relative;
+}
+.frames img {
+	width: 100%;
+	border-radius: 15px;
+}
+.frames figcaption {
+	position: absolute;
+	bottom: 7px;
+	left: 7px;
+	background: #090b10d9;
+	color: white;
+	border-radius: 9px;
+	padding: 4px 9px;
+	font-size: 12px;
+}
+.setLine {
+	padding: 10px 8px 0;
+	margin: 5px -5px;
+	border-radius: 14px;
+	border-top: 1px solid var(--line);
+}
+.setLine[data-done="true"] {
+	background: #56efbb0a;
+	border-color: #56efbb22;
+}
+.setGrid {
+	align-items: flex-end;
+	gap: 8px;
+}
+.setGrid label:not(.setCheck) {
+	flex: 1;
+}
+.setGrid b {
+	align-self: end;
+	padding-bottom: 12px;
+	min-width: 20px;
+	text-align: center;
+	color: var(--muted);
+}
+.setGrid .setCheck {
+	position: relative;
+	cursor: pointer;
+}
+.lab .setGrid .setCheck input {
+	position: absolute;
+	opacity: 0;
+	inset: 0;
+	margin: 0;
+	height: 100%;
+	cursor: pointer;
+}
+.setGrid .setCheck:focus-within {
+	outline: 2px solid var(--iris);
+}
+.setLine[data-done="true"] .setCheck {
+	background: #64ebbd;
+	color: #051817;
+}
+.setGrid :is(.setCheck, button) {
+	margin-bottom: 5px;
+}
+.lab .workspace .setGrid label {
+	font-size: 13px;
+}
+.lab .workspace .setGrid input[type="number"] {
+	text-align: center;
+	font-size: 18px;
+	font-weight: 570;
+	margin-top: 4px;
+	padding: 0 4px;
+	height: 48px;
+}
+.setGrid input::-webkit-inner-spin-button {
+	appearance: none;
+}
+.lab .setLine details {
+	padding: 8px 0 10px 28px;
+	border: none;
+	color: var(--muted);
+	font-size: 13px;
+}
+.lab .setLine summary {
+	min-height: 29px;
+	line-height: 29px;
+}
+.newSet,
+.newExercise,
+.lab .routineTiles .primary {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 45px;
+	width: 100%;
+	color: var(--iris);
+	border-radius: 13px;
+	background: #a89fff0f;
+	font-weight: 580;
+	font-size: 14px;
+}
+.newExercise {
+	background: #abaaff21;
+}
+.picker {
+	display: grid;
+	max-height: 370px;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.picker button {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 12px;
+	font-size: 15px;
+	padding: 12px 6px;
+	min-height: 50px;
+	border-bottom: 1px solid var(--line);
+	text-align: left;
+}
+.portionSteps,
+.foodMatches {
+	gap: 7px;
+	margin-top: 10px;
+}
+.foodMatches {
+	max-height: 210px;
+	overflow: auto;
+	margin-top: 0;
+}
+.portionSteps button,
+.foodMatches button {
+	font-size: 13px;
+	min-height: 40px;
+	border-radius: 14px;
+	background: #ffffff08;
+	padding: 8px 12px;
+	border: 1px solid var(--line);
+	color: #e8eafa;
+}
+.picker button:hover,
+.newSet:hover,
+.newExercise:hover,
+.portionSteps button:hover,
+.foodMatches button:hover {
+	background: #abaaff24;
+}
+.foodMatches small {
+	display: block;
+	font-size: 11px;
+	text-align: left;
+	padding-left: 14px;
+}
+.macroPreview {
+	background: linear-gradient(125deg, #a098ff15, #ffffff04);
+}
+.macroPreview > div {
+	margin-top: 12px;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+	gap: 12px;
+}
+.macroPreview span {
+	font-size: 13px;
+	color: var(--secondary);
+}
+.macroPreview b {
+	display: block;
+	font-size: 18px;
+	font-weight: 580;
+	color: var(--macro);
+}
+.lab #meal-form > .actions:empty,
+.lab #meal-form .actions:empty {
+	display: none;
+}
+@media (max-width: 940px) {
+	body .bottomMenu {
+		bottom: calc(env(safe-area-inset-bottom) + 9px);
+		margin: auto;
+		width: min(calc(100% - 22px), 500px);
+		padding: 5px;
+		backdrop-filter: blur(26px) saturate(1.6);
+		border: 1px solid #939bb237;
+		border-radius: 32px;
+		background: color-mix(in srgb, var(--navBg) 84%, transparent);
+		box-shadow: 0 8px 32px #0004;
+	}
+	.sectionNav .bottomMenu :is(a, button) {
+		border-radius: 25px;
+	}
+	body:has(.sectionNav) .jToast {
+		bottom: calc(85px + env(safe-area-inset-bottom));
+	}
+}
+@media (max-width: 680px) {
+	.dashboard .vitals {
+		border-radius: 24px;
+	}
+	.dashboard .vitals .metrics {
+		padding: 15px 4px;
+	}
+	.dashboard .vitals .metric {
+		padding: 4px 2px;
+		gap: 4px;
+	}
+	.dashboard .vitals .dial {
+		width: min(100%, 118px);
+		margin: 4px auto;
+	}
+	.dashboard .vitals .dial strong {
+		font-size: clamp(17px, 5.4vw, 26px);
+	}
+	.dashboard .vitals .metric .coverage {
+		font-size: 10px;
+		line-height: 1.35;
+	}
+	.dashboard .vitals .metricDesc {
+		font-size: 11px;
+	}
+	.dashboard .vitals .metricTitle {
+		font-size: clamp(11px, 3vw, 14px);
+	}
+	.dashboard .vitals .batteryStrip {
+		margin: 0 14px;
+		padding: 16px 0;
+	}
+	.dashboard .vitals .batteryStrip .spark {
+		height: 48px;
+	}
+	main.lab .workspace nav.toggle {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	main.lab .workspace nav[aria-label="Seções de treino"] {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	main.lab .workspace nav[aria-label="Seções de treino"] button {
+		display: grid;
+		justify-items: center;
+		gap: 4px;
+		padding: 8px 3px;
+		font-size: 12px;
+	}
+	.lab .workspace .liftEditor .controls {
+		grid-template-columns: 1fr;
+	}
+	.lab .workspace .setGrid label {
+		font-size: 11px;
+	}
+	.setGrid {
+		gap: 5px;
+	}
+	.setGrid b {
+		min-width: 14px;
+	}
+	.lab .workspace .setGrid :is(.setCheck, button) {
+		min-width: 32px;
+	}
+	.lab .setLine details {
+		padding-left: 20px;
+	}
+	.frames {
+		grid-template-columns: 1fr;
+	}
+	.routineMeta,
+	.portionGrid {
+		grid-template-columns: 1fr;
+	}
+	.lab .workspace .routineHero .primary {
+		width: 100%;
+	}
+	.macroPreview > div,
+	.lab .workspace .nutrition-totals {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	main.lab .workspace form .portionSteps button {
+		padding-inline: 9px;
+		flex: auto;
+	}
+	.liftHead {
+		flex-wrap: wrap;
+	}
+	.lab .liftBlock .liftHead label {
+		min-width: min(130px, 100%);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	body .sectionNav :is(button, a),
+	.lab .workspace button,
+	.dashboard .tile {
+		transition: none;
+	}
+}
+.lab .labelEntry {
+	margin: auto;
+	width: min(94%, 480px);
+	max-height: 90dvh;
+	padding: 22px;
+	background: var(--sheet);
+	color: var(--text);
+	border-radius: 26px;
+	border: 1px solid var(--edge);
+}
+.labelEntry::backdrop {
+	background: #020309a8;
+	backdrop-filter: blur(10px);
+}
+.labelEntry .labelGrid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 14px;
+}
+.lab .workspace .labelEntry fieldset > label {
+	margin-block: 14px;
+}
+@media (max-width: 680px) {
+	.lab .liftBlock .liftHead:has(.liftSort) {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: center;
+		gap: 6px;
+	}
+	.lab .liftBlock .liftHead:has(.liftSort) label {
+		display: contents;
+	}
+	.lab .liftBlock .liftHead:has(.liftSort) input {
+		grid-column: 1 / -1;
+		grid-row: 2;
+	}
+	.lab .liftBlock .liftHead .liftSort {
+		grid-column: 2;
+		grid-row: 1;
+		padding: 0;
+	}
+}
+.lab .workspace [hidden] {
+	display: none;
+}
+.restDock {
+	margin: 12px 0;
+}
+.restDock.active {
+	position: sticky;
+	top: calc(env(safe-area-inset-top) + 10px);
+	z-index: 5;
+}
+.restManual,
+.lab .restActive button {
+	background: #8484ff15;
+	color: var(--iris);
+	padding: 10px 15px;
+	font-size: 14px;
+	border-radius: 30px;
+}
+.restActive {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: min(100%, 450px);
+	margin: auto;
+	background: #171a24f2;
+	border: 1px solid #ffffff2b;
+	box-shadow: 0 9px 40px #0005;
+	border-radius: 25px;
+	padding: 8px 10px 8px 16px;
+	backdrop-filter: blur(18px);
+}
+.restActive span {
+	flex: 1;
+	font-size: 13px;
+	color: var(--secondary);
+}
+.restActive b {
+	font-size: 19px;
+	color: #65ecc3;
+	font-variant-numeric: tabular-nums;
+	margin-left: 3px;
+}

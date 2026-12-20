@@ -2,7 +2,11 @@
 
 Após entrar no Health OS, abra **Nutrição** no painel privado. Em **Meus alimentos**, cadastre um alimento com o nome, a fonte dos valores e os nutrientes informados por 100 g. Use a mesma base de peso para todos os nutrientes. Deixe em branco os valores ausentes e digite zero quando a fonte informar zero.
 
-No **Diário**, selecione a data, dê um nome à refeição e adicione um ou mais alimentos com as porções em gramas. O total aplica o fator gramas dividido por 100 a cada nutriente. Os resultados ficam arredondados apenas na exibição. Quando faltar um valor em parte das porções, o diário mostra a soma conhecida e sinaliza que é parcial.
+No **Diário**, selecione a data e dê um nome à refeição. Busque cada alimento e toque no resultado para adicioná-lo. Use gramas ou a medida cadastrada. A prévia de calorias e macronutrientes acompanha os ajustes e a remoção das porções.
+
+Se faltar um alimento, digite o nome na busca e escolha **Cadastrar pelo rótulo**. Informe o peso da porção e os valores daquela porção. **Salvar e adicionar** cadastra o alimento, converte os valores para a base de 100 g e adiciona a porção à refeição em edição. Confira o total antes de tocar em **Registrar refeição**.
+
+O total aplica o fator gramas dividido por 100 a cada nutriente. Os resultados ficam arredondados apenas na exibição. Quando faltar um valor em parte das porções, o diário mostra a soma conhecida e sinaliza que é parcial.
 
 **Editar alimento** cria uma revisão do catálogo. Refeições anteriores mantêm os valores da revisão registrada. **Editar refeição** permite corrigir porções e escolher entre a revisão usada na refeição e a atual, quando esta estiver disponível. Alimentos manuais guardam a fonte indicada pelo titular. A base pública inicial é descrita abaixo.
 

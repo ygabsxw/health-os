@@ -43,7 +43,10 @@ export function Summary({
 			key: "recovery",
 			icon: "heart",
 			report: row.recovery,
-			sub: `Modelo ${models.recovery}`,
+			sub:
+				row.garmin?.restingHeartRate != null
+					? `Repouso · ${row.garmin.restingHeartRate} bpm`
+					: `Modelo ${models.recovery}`,
 			extra: "",
 		},
 		{
@@ -52,7 +55,9 @@ export function Summary({
 			report: row.sleep.score,
 			sub: duration(row.sleep.minutes),
 			extra:
-				row.sleep.target === null ? "" : ` de ${duration(row.sleep.target)}`,
+				row.sleep.target === null || row.sleep.target === row.sleep.minutes
+					? ""
+					: ` de ${duration(row.sleep.target)}`,
 		},
 		{
 			key: "strain",

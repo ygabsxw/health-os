@@ -1,5 +1,6 @@
 import "./style.css";
 import "./interface.css";
+import "./studio.css";
 import { Device } from "./Device";
 export const viewport = { themeColor: "#0b0e16", viewportFit: "cover" };
 export const metadata = {
