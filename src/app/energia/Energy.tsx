@@ -440,7 +440,7 @@ function Detail({
 	reload: () => void;
 }) {
 	const [choice, setChoice] = useState<EnergySource | null>(null);
-	const [compare, setCompare] = useState(true);
+	const [compare, setCompare] = useState(false);
 	const [feedback, setFeedback] = useState("");
 	const [busy, setBusy] = useState(false);
 	const source = choice ?? data.primary;
@@ -522,7 +522,6 @@ function Detail({
 									signed(latest.value - first.value) +
 									" pts desde " +
 									time(first.at)}{" "}
-							· {Math.round(curve.coverage * 100)}% de cobertura
 						</p>
 					)}
 					{latest && (stale || curve.coverage < 0.6) && (
@@ -564,7 +563,9 @@ function Detail({
 								Usar {names[source]} no painel
 							</button>
 						)}
-						<a href="/lab">Algorithm Lab →</a>
+						<a href="/insights?tab=coach&topic=energia">
+							Entender minha energia →
+						</a>
 					</div>
 					<p role="status">{feedback}</p>
 					{data.primary !== data.preference && (
@@ -577,7 +578,7 @@ function Detail({
 						<p>
 							{data.seed === "garmin"
 								? "O Health OS começa na primeira leitura da Garmin. A comparação compartilha esse ponto de partida."
-								: "Estimativa iniciada com a recuperação fisiológica da manhã (modelo A)."}
+								: "Estimativa iniciada com a recuperação fisiológica da manhã."}
 						</p>
 					)}
 				</section>
@@ -625,7 +626,11 @@ function Detail({
 				compare={compare}
 			/>
 			<details className="eb-method">
-				<summary>Como a energia é estimada · v{energyModel.version}</summary>
+				<summary>Como a energia é estimada</summary>
+				<p>
+					Modelo {energyModel.version} · {Math.round(curve.coverage * 100)}% de
+					cobertura · <a href="/lab">Comparar no Lab →</a>
+				</p>
 				<p>
 					Em janelas de até 15 minutos, uma única condição determina a variação.
 					Por hora, o sono e os cochilos somam até 8 pontos proporcionais ao

@@ -17,66 +17,118 @@ import {
 } from "./ui";
 
 type Open = (day: string) => void;
-function recoveryReason(row: Daily) {
-	const first = row.recovery.reasons[0] ?? "Referência pendente.";
-	return row.garmin?.restingHeartRate != null
-		? `FC repouso ${format(row.garmin.restingHeartRate, " bpm")} · ${first}`
-		: first;
-}
-function strainReason(row: Daily) {
-	const count = row.garmin?.activities.length ?? 0;
-	return count > 0
-		? `${count} atividade(s) Garmin · sem série de FC.`
-		: (row.load.reasons[0] ?? "Referência pendente.");
+function RecoveryDial({ value }: { value: number | null }) {
+	const fraction = Math.min(1, Math.max(0, (value ?? 0) / 100));
+	const angle = ((135 + 270 * fraction) * Math.PI) / 180;
+	return (
+		<span className="recoveryDial">
+			<svg viewBox="0 0 200 184" aria-hidden="true">
+				<g transform="rotate(135 100 100)" fill="none" stroke="currentColor">
+					<circle
+						cx="100"
+						cy="100"
+						r="80"
+						strokeWidth="13"
+						pathLength="360"
+						strokeDasharray="270 360"
+						strokeLinecap="round"
+						opacity=".12"
+					/>
+					{fraction > 0 && (
+						<circle
+							cx="100"
+							cy="100"
+							r="80"
+							strokeWidth="13"
+							pathLength="360"
+							strokeDasharray={`${fraction * 270} 360`}
+							strokeLinecap="round"
+						/>
+					)}
+					<circle
+						cx="100"
+						cy="100"
+						r="95"
+						strokeWidth="5"
+						pathLength="360"
+						strokeDasharray=".85 3.65"
+						opacity=".4"
+						strokeDashoffset=".425"
+					/>
+				</g>
+				{value !== null && (
+					<circle
+						cx={100 + 80 * Math.cos(angle)}
+						cy={100 + 80 * Math.sin(angle)}
+						r="3.4"
+						fill="var(--page)"
+					/>
+				)}
+			</svg>
+			<span>
+				<Icon name="heart" size={20} />
+				<b>{format(value)}</b>
+				<small>de 100</small>
+			</span>
+		</span>
+	);
 }
 export function Summary({
 	row,
-	models,
 	select,
+	days,
 }: {
 	row: Daily;
 	models: Overview["models"];
 	select: (key: Indicator) => void;
+	days?: Daily[];
 }) {
-	const items = [
-		{
-			key: "recovery",
-			icon: "heart",
-			report: row.recovery,
-			sub:
-				row.garmin?.restingHeartRate != null
-					? `Repouso · ${row.garmin.restingHeartRate} bpm`
-					: `Modelo ${models.recovery}`,
-			extra: "",
-		},
-		{
-			key: "sleep",
-			icon: "sleep",
-			report: row.sleep.score,
-			sub: duration(row.sleep.minutes),
-			extra:
-				row.sleep.target === null || row.sleep.target === row.sleep.minutes
-					? ""
-					: ` de ${duration(row.sleep.target)}`,
-		},
-		{
-			key: "strain",
-			icon: "bolt",
-			report: row.load,
-			sub: format(row.load.value, " TRIMP", 1),
-			extra: "",
-		},
-	] as const;
+	const prior =
+		days
+			?.slice(-8, -1)
+			.flatMap((d) => (d.recovery.value === null ? [] : [d.recovery.value])) ??
+		[];
+	const score = row.recovery.value;
+	const delta =
+		prior.length >= 3 && score !== null
+			? Math.round(score - prior.reduce((s, v) => s + v, 0) / prior.length)
+			: null;
+	const diff =
+		delta === null
+			? ""
+			: delta === 0
+				? "Na média"
+				: `${delta > 0 ? "+" : ""}${delta} pts`;
 	return (
-		<section className="metrics" aria-label="Indicadores do dia">
-			{items.map(({ key, icon, report, sub, extra }) => {
-				const value = read(row, key);
-				const fallback =
-					key === "recovery"
-						? recoveryReason(row)
-						: key === "strain"
-							? strainReason(row)
-							: (report.reasons[0] ?? "Referência pendente.");
+		<section className="metrics dayScores" aria-label="Indicadores do dia">
+			<button
+				type="button"
+				className="tile metric recovery"
+				onClick={() => select("recovery")}
+			>
+				<RecoveryDial value={score} />
+				<span className="scoreCopy">
+					<span className="metricTitle">
+						Recuperação <Icon name="right" size={15} />
+					</span>
+					<small>
+						{score === null
+							? "Sem dados suficientes"
+							: delta !== null
+								? `${diff} · média de ${prior.length} dias`
+								: row.garmin?.restingHeartRate != null
+									? `Repouso · ${row.garmin.restingHeartRate} bpm`
+									: "Estimativa do dia"}
+					</small>
+					{score !== null && row.recovery.confidence !== "suficiente" && (
+						<small>Estimativa provisória</small>
+					)}
+				</span>
+			</button>
+			{(["sleep", "strain"] as const).map((key) => {
+				const sleep = key === "sleep",
+					value = read(row, key),
+					max = sleep ? 100 : 21;
 				return (
 					<button
 						type="button"
@@ -85,22 +137,41 @@ export function Summary({
 						onClick={() => select(key)}
 					>
 						<span className="metricTitle">
-							<Icon name={icon} />
-							{indicators[key]}
+							<Icon name={sleep ? "sleep" : "bolt"} size={18} />
+							{sleep ? "Sono" : "Esforço"}
 							<Icon name="right" size={15} />
 						</span>
-						<Ring
-							value={value}
-							max={key === "strain" ? 21 : 100}
-							unit={key === "strain" ? "/21" : key === "sleep" ? "%" : " pts"}
-						/>
-						<span className="metricDesc">
-							{value === null ? fallback : `${sub}${extra}`}
-						</span>
-						<span className="coverage">
-							{format(report.coverage * 100, "%")} de cobertura ·{" "}
-							{value === null ? "indisponível" : report.confidence}
-						</span>
+						<strong>
+							{format(value, "", sleep ? 0 : 1)}
+							{value !== null && <small>{sleep ? "%" : " / 21"}</small>}
+						</strong>
+						<svg viewBox="0 0 130 5" aria-hidden="true">
+							<rect
+								width="130"
+								height="5"
+								rx="2.5"
+								fill="currentColor"
+								opacity=".18"
+							/>
+							<rect
+								width={(130 * (value ?? 0)) / max}
+								height="5"
+								rx="2.5"
+								fill="currentColor"
+							/>
+						</svg>
+						<small>
+							{sleep
+								? row.sleep.minutes === null
+									? "Sem registro"
+									: duration(row.sleep.minutes) +
+										(row.sleep.target
+											? ` de ${duration(row.sleep.target)}`
+											: "")
+								: value === null
+									? "Sem carga medida"
+									: "Carga cardiovascular"}
+						</small>
 					</button>
 				);
 			})}
@@ -401,27 +472,31 @@ export function RecoveryDetail({
 			<section className="tile recovery nightHead">
 				<Ring value={row.recovery.value} max={100} unit="pts" />
 				<div>
-					<h2>Modelo {models.recovery}</h2>
+					<h2>Recuperação estimada</h2>
 					<strong>
 						{row.recovery.value === null
-							? "Score indisponível"
+							? "Dados insuficientes"
 							: `${format(row.recovery.value, " pts")}`}
 					</strong>
-					<p>
-						{format(row.recovery.coverage * 100, "%")} de cobertura ·{" "}
-						{row.recovery.value === null
-							? "indisponível"
-							: row.recovery.confidence}
-					</p>
-					{row.recovery.reasons.map((reason) => (
-						<p key={reason}>{reason}</p>
-					))}
-					{row.garmin?.hrvAvg != null && (
+					<details>
+						<summary>Sobre a estimativa</summary>
 						<p>
-							Usa HRV noturna da Garmin (método não confirmado no OpenAPI) e
-							base experimental.
+							Modelo {models.recovery} ·{" "}
+							{format(row.recovery.coverage * 100, "%")} de cobertura ·{" "}
+							{row.recovery.value === null
+								? "indisponível"
+								: row.recovery.confidence}
 						</p>
-					)}
+						{row.recovery.reasons.map((reason) => (
+							<p key={reason}>{reason}</p>
+						))}
+						{row.garmin?.hrvAvg != null && (
+							<p>
+								Usa HRV noturna da Garmin (método não confirmado no OpenAPI) e
+								base experimental.
+							</p>
+						)}
+					</details>
 				</div>
 			</section>
 			{hasReadings ? (
@@ -474,25 +549,29 @@ export function StrainDetail({
 				<Ring value={row.strain} max={21} unit="/21" />
 				<div>
 					<h2>Carga cardiovascular</h2>
-					<strong>
-						{row.load.value === null
-							? "TRIMP indisponível"
-							: format(row.load.value, " TRIMP", 1)}
-					</strong>
-					<p>
-						{format(row.load.coverage * 100, "%")} de cobertura ·{" "}
-						{row.strain === null ? "indisponível" : row.load.confidence}
-					</p>
-					{row.load.reasons.map((reason) => (
-						<p key={reason}>{reason}</p>
-					))}
-					{activities.length > 0 && (
+					<p>Esforço acumulado ao longo do dia, em uma escala de 0 a 21.</p>
+					<details>
+						<summary>Medidas e cobertura</summary>
+						<strong>
+							{row.load.value === null
+								? "TRIMP indisponível"
+								: format(row.load.value, " TRIMP", 1)}
+						</strong>
 						<p>
-							{row.sessions.some((s) => s.estimated)
-								? "FC média disponível em parte das atividades. Sem distribuição por zona nesses trechos."
-								: "A série de FC disponível determina a cobertura."}
+							{format(row.load.coverage * 100, "%")} de cobertura ·{" "}
+							{row.strain === null ? "indisponível" : row.load.confidence}
 						</p>
-					)}
+						{row.load.reasons.map((reason) => (
+							<p key={reason}>{reason}</p>
+						))}
+						{activities.length > 0 && (
+							<p>
+								{row.sessions.some((s) => s.estimated)
+									? "FC média disponível em parte das atividades. Sem distribuição por zona nesses trechos."
+									: "A série de FC disponível determina a cobertura."}
+							</p>
+						)}
+					</details>
 				</div>
 			</section>
 			{activities.length ? (
@@ -660,14 +739,14 @@ export function BriefingCard({
 		<section className="tile briefing">
 			<div className="bar">
 				<div className="briefingHead">
-					<h2>Briefing diário</h2>
+					<h2>Resumo da manhã</h2>
 					{briefing && (
 						<span className="briefingBadge">
 							{sample
 								? "Demonstração"
 								: briefing.mode === "ai"
 									? `IA · ${briefing.provider}`
-									: "Determinístico"}
+									: "Local"}
 						</span>
 					)}
 				</div>
@@ -690,45 +769,50 @@ export function BriefingCard({
 			) : (
 				<>
 					<p className="briefingSummary">{briefing.summary}</p>
-					{(briefing.facts.length > 0 || briefing.hypotheses.length > 0) && (
-						<details>
-							<summary>Ver dados e hipóteses</summary>
-							{briefing.facts.length > 0 && (
-								<ul className="briefingList">
-									{briefing.facts.slice(0, 4).map((fact) => (
-										<li key={`${fact.date}-${fact.source}-${fact.statement}`}>
-											<span>{fact.statement}</span>
-											<small>
-												{fact.source} · {fact.date}
-											</small>
-										</li>
-									))}
-								</ul>
-							)}
-							{briefing.hypotheses.length > 0 && (
-								<div className="briefingNotes">
-									{briefing.hypotheses.slice(0, 2).map((item) => (
-										<p key={`${item.basis}-${item.statement}`}>
-											<strong>Hipótese:</strong> {item.statement}{" "}
-											<small>({item.basis})</small>
-										</p>
-									))}
-								</div>
-							)}
-						</details>
-					)}
-					{briefing.actions.length > 0 && (
-						<div className="briefingActions">
-							{briefing.actions.slice(0, 3).map((action) => (
-								<p key={action}>→ {action}</p>
-							))}
-						</div>
-					)}
+					<details>
+						<summary>Explorar resumo</summary>
+						{(briefing.facts.length > 0 || briefing.hypotheses.length > 0) && (
+							<details>
+								<summary>Ver dados e hipóteses</summary>
+								{briefing.facts.length > 0 && (
+									<ul className="briefingList">
+										{briefing.facts.slice(0, 4).map((fact) => (
+											<li key={`${fact.date}-${fact.source}-${fact.statement}`}>
+												<span>{fact.statement}</span>
+												<small>
+													{fact.source} · {fact.date}
+												</small>
+											</li>
+										))}
+									</ul>
+								)}
+								{briefing.hypotheses.length > 0 && (
+									<div className="briefingNotes">
+										{briefing.hypotheses.slice(0, 2).map((item) => (
+											<p key={`${item.basis}-${item.statement}`}>
+												<strong>Hipótese:</strong> {item.statement}{" "}
+												<small>({item.basis})</small>
+											</p>
+										))}
+									</div>
+								)}
+							</details>
+						)}
+						{briefing.actions.length > 0 && (
+							<div className="briefingActions">
+								{briefing.actions.slice(0, 3).map((action) => (
+									<p key={action}>→ {action}</p>
+								))}
+							</div>
+						)}
+					</details>
 					<div className="briefingFoot">
 						<small>{briefing.disclaimer}</small>
-						<a className="textBtn" href="/insights?tab=coach">
-							Abrir AI Coach <Icon name="arrow" size={16} />
-						</a>
+						{!sample && (
+							<a className="textBtn" href="/insights?tab=coach">
+								Perguntar ao assistente <Icon name="arrow" size={16} />
+							</a>
+						)}
 					</div>
 				</>
 			)}

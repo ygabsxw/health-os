@@ -19,11 +19,44 @@ type ConsentPayload = {
 	providers: ProviderDescriptor[];
 };
 
-const quickQuestions = [
-	"Como está minha recuperação e prontidão hoje?",
-	"Qual a tendência do meu sono nos últimos dias?",
-	"Que grupos musculares acumulam mais carga esta semana?",
-];
+const topics = [
+	[
+		"recuperacao",
+		"Recuperação",
+		"/?view=recovery",
+		"Como está minha recuperação e prontidão hoje?",
+	],
+	[
+		"sono",
+		"Sono",
+		"/?view=sleep",
+		"Qual a tendência do meu sono nos últimos dias?",
+	],
+	[
+		"treino",
+		"Treinos",
+		"/treinos#musculos",
+		"Que grupos musculares acumulam mais carga esta semana?",
+	],
+	[
+		"energia",
+		"Energia",
+		"/energia",
+		"Como variou minha energia em relação ao sono?",
+	],
+	[
+		"nutricao",
+		"Alimentação",
+		"/nutricao",
+		"Como estão meus registros de refeições e proteína?",
+	],
+	[
+		"habitos",
+		"Hábitos",
+		"/journal#impact",
+		"Que hábitos acompanham meus dias com mais disposição?",
+	],
+] as const;
 
 function AiResultBlock({
 	title,
@@ -32,20 +65,19 @@ function AiResultBlock({
 	title: string;
 	result: AiResponse;
 }) {
+	const topic = topics.find((t) => t[3] === title);
 	return (
 		<article className="nutrition-card">
 			<div className="coach-head">
 				<h3>{title}</h3>
 				<span className="coach-badge">
-					{result.mode === "ai"
-						? `IA · ${result.provider} (${result.model})`
-						: "Determinístico local"}
+					{result.mode === "ai" ? `IA · ${result.provider} ` : "Análise local"}
 				</span>
 			</div>
 			<p className="diary-text">{result.summary}</p>
 			{result.facts.length > 0 && (
-				<>
-					<h4>Fatos verificados</h4>
+				<details>
+					<summary>Dados usados na resposta</summary>
 					<ul className="coach-list">
 						{result.facts.map((fact) => (
 							<li key={`${fact.date}-${fact.source}-${fact.statement}`}>
@@ -56,7 +88,7 @@ function AiResultBlock({
 							</li>
 						))}
 					</ul>
-				</>
+				</details>
 			)}
 			{result.hypotheses.length > 0 && (
 				<>
@@ -83,16 +115,22 @@ function AiResultBlock({
 					</ul>
 				</>
 			)}
-			<p>
+			{topic && (
+				<a className="coachLink" href={topic[2]}>
+					Ver {topic[1]} ↗
+				</a>
+			)}
+			<details>
+				<summary>Como foi feita a análise</summary>
 				<small>
-					Ferramentas:{" "}
+					{result.mode === "ai" && `${result.model} · `}Ferramentas:{" "}
 					{result.toolsUsed.length ? result.toolsUsed.join(", ") : "nenhuma"}
 					{result.quota
 						? ` · Cota IA hoje: ${result.quota.usedToday}/${result.quota.limit}`
 						: ""}
 					{result.fallbackReason ? ` · Motivo: ${result.fallbackReason}` : ""}
 				</small>
-			</p>
+			</details>
 			<p>
 				<small>{result.disclaimer}</small>
 			</p>
@@ -286,12 +324,26 @@ export function CoachPanel({ today }: { today: string }) {
 		return () => controller.abort();
 	}, [loadBriefing, loadMeta]);
 
+	useEffect(() => {
+		const id = new URLSearchParams(location.search).get("topic");
+		const topic = topics.find((t) => t[0] === id);
+		if (topic) setQuestion(topic[3]);
+	}, []);
 	async function clearConversation() {
-		setHistory([]);
-		setThreadId(undefined);
+		if (!window.confirm("Excluir as mensagens desta conversa da sua conta?"))
+			return;
+		setCoachBusy(true);
 		try {
-			await fetch("/api/ai/coach", { method: "DELETE" });
-		} catch {}
+			const response = await fetch("/api/ai/coach", { method: "DELETE" });
+			if (!response.ok) throw Error();
+			setHistory([]);
+			setThreadId(undefined);
+			setStatusNote("Conversa excluída.");
+		} catch {
+			setStatusNote("Não foi possível excluir a conversa. Tente de novo.");
+		} finally {
+			setCoachBusy(false);
+		}
 	}
 
 	async function askCoach(event: React.FormEvent) {
@@ -370,6 +422,11 @@ export function CoachPanel({ today }: { today: string }) {
 				].slice(0, 30),
 			);
 			setQuestion("");
+			requestAnimationFrame(() =>
+				document
+					.getElementById("coachHistory")
+					?.scrollIntoView({ block: "start" }),
+			);
 			if (payload.quota) {
 				setUsedToday(payload.quota.usedToday);
 				setDailyLimit(payload.quota.limit);
@@ -389,36 +446,20 @@ export function CoachPanel({ today }: { today: string }) {
 	}
 
 	return (
-		<section className="coach-stack">
+		<section className="coach-stack assistantView">
 			{statusNote && <p role="status">{statusNote}</p>}
 
-			<div>
-				<div className="coach-head">
-					<h2>Briefing de {today}</h2>
-					<button
-						type="button"
-						disabled={briefingBusy}
-						onClick={() => void loadBriefing(true, undefined, provider, model)}
-					>
-						{briefingBusy ? "Atualizando…" : "Atualizar briefing"}
-					</button>
-				</div>
-				{briefing ? (
-					<AiResultBlock title="Resumo diário" result={briefing} />
-				) : (
-					<p>Carregando briefing…</p>
-				)}
-			</div>
-
 			<form className="nutrition-card" onSubmit={(e) => void askCoach(e)}>
-				<h2>Perguntar ao AI Coach</h2>
+				<h2>O que você quer entender?</h2>
 				<p>
-					Modelo selecionado: <strong>{provider}</strong> ({model}) · Uso hoje:{" "}
-					<strong>{usedToday}</strong>/{dailyLimit}
+					{consent?.enabled
+						? `IA autorizada · ${consent.provider}`
+						: "Modo local"}{" "}
+					· Consultas de IA hoje <strong>{usedToday}</strong>/{dailyLimit}
 				</p>
 				<details>
 					<summary>
-						Configuração de provedor e autorização (
+						Privacidade e modelo (
 						{consent?.enabled ? `ativa · ${consent.provider}` : "modo local"})
 					</summary>
 					{providers.length > 0 && (
@@ -554,9 +595,15 @@ export function CoachPanel({ today }: { today: string }) {
 					</fieldset>
 				</details>
 				<div className="actions coach-prompts">
-					{quickQuestions.map((item) => (
-						<button type="button" key={item} onClick={() => setQuestion(item)}>
-							{item}
+					{topics.map(([id, label, , item]) => (
+						<button
+							type="button"
+							key={id}
+							disabled={coachBusy}
+							aria-pressed={question === item}
+							onClick={() => setQuestion(item)}
+						>
+							{label}
 						</button>
 					))}
 				</div>
@@ -565,6 +612,7 @@ export function CoachPanel({ today }: { today: string }) {
 					<textarea
 						rows={3}
 						maxLength={600}
+						disabled={coachBusy}
 						value={question}
 						onChange={(e) => setQuestion(e.target.value)}
 						placeholder="Ex.: Como está meu equilíbrio entre treino e sono nesta semana?"
@@ -586,25 +634,50 @@ export function CoachPanel({ today }: { today: string }) {
 						</select>
 					</label>
 					<button className="primary" type="submit" disabled={coachBusy}>
-						{coachBusy ? coachStage || "Analisando…" : "Perguntar ao Coach"}
+						{coachBusy ? coachStage || "Analisando…" : "Perguntar"}
 					</button>
 				</div>
 			</form>
 
 			{history.length > 0 && (
-				<>
+				<div id="coachHistory">
 					<div className="coach-head">
-						<p>Conversa privada persistida na sua conta.</p>
-						<button type="button" onClick={() => void clearConversation()}>
+						<p>Sua conversa</p>
+						<button
+							type="button"
+							disabled={coachBusy}
+							onClick={() => void clearConversation()}
+						>
 							Limpar conversa
 						</button>
 					</div>
 					{history.map(({ id, question, result }) => (
 						<AiResultBlock key={id} title={question} result={result} />
 					))}
-				</>
+				</div>
 			)}
-
+			<details className="nutrition-card">
+				<summary>Resumo diário</summary>
+				<div>
+					<div className="coach-head">
+						<h2>Briefing de {today}</h2>
+						<button
+							type="button"
+							disabled={briefingBusy}
+							onClick={() =>
+								void loadBriefing(true, undefined, provider, model)
+							}
+						>
+							{briefingBusy ? "Atualizando…" : "Atualizar briefing"}
+						</button>
+					</div>
+					{briefing ? (
+						<AiResultBlock title="Resumo diário" result={briefing} />
+					) : (
+						<p>Carregando briefing…</p>
+					)}
+				</div>
+			</details>
 			{recentEvents.length > 0 && (
 				<details className="nutrition-card">
 					<summary>Histórico recente de chamadas (sem prompts)</summary>

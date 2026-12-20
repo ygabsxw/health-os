@@ -193,13 +193,14 @@ export function Impact({
 												? "Outras"
 												: threshold
 											: `${i ? "<" : "≥"} ${threshold}`}{" "}
-									· n = {g.n}
+									· {g.n} dias
 								</small>
 								<strong>{fmt(g.mean)}</strong>
-								<small>Desvio padrão {fmt(g.sd)}</small>
+
 								{!!g.n && (
 									<details>
-										<summary>Ver dias</summary>
+										<summary>Ver dias e variação</summary>
+										<small>Desvio padrão {fmt(g.sd)}</small>
 										{g.items.map((item) => (
 											<button
 												className="jHistory"
@@ -228,11 +229,14 @@ export function Impact({
 			) : (
 				<p>Informe a referência para comparar os grupos.</p>
 			)}
-			<p>
-				Somamos quantidades, durações e ocorrências por dia. Para os demais
-				campos usamos a última resposta. Só entram dias com hábito e resultado
-				registrados no período. A defasagem usa dias locais.
-			</p>
+			<details>
+				<summary>Como comparamos os dias</summary>
+				<p>
+					Somamos quantidades, durações e ocorrências por dia. Para os demais
+					campos usamos a última resposta. Só entram dias com hábito e resultado
+					registrados no período. Usamos o fuso do seu perfil.
+				</p>
+			</details>
 			<p>
 				Associações não demonstram causa.{" "}
 				{target === "recovery" &&

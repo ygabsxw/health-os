@@ -40,6 +40,7 @@ test("journal handles missing check-in fields, custom habits and edits on mobile
 		content:
 			(await readFile("src/app/style.css", "utf8")) +
 			(await readFile("src/app/interface.css", "utf8")) +
+			(await readFile("src/app/experience.css", "utf8")) +
 			(await readFile("src/app/journal/journal.css", "utf8")),
 	});
 	await page.addScriptTag({ content: output.output[0].code });
@@ -53,6 +54,8 @@ test("journal handles missing check-in fields, custom habits and edits on mobile
 			await page.screenshot({ path: `/tmp/journal-${width}.png` });
 	}
 	await page.getByRole("button", { name: "Manhã" }).click();
+	await page.getByRole("button", { name: "Humor 8 de 10" }).click();
+	await expect(page.getByLabel("Nota de humor")).toHaveValue("8");
 	await page
 		.getByRole("combobox", { name: "Energia", exact: true })
 		.selectOption("0");

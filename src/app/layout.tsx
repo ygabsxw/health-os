@@ -1,8 +1,9 @@
 import "./style.css";
 import "./interface.css";
 import "./studio.css";
+import "./experience.css";
 import { Device } from "./Device";
-export const viewport = { themeColor: "#0b0e16", viewportFit: "cover" };
+export const viewport = { themeColor: "#090b10", viewportFit: "cover" };
 export const metadata = {
 	title: "Health OS",
 	icons: { icon: "/health.svg", apple: "/health-180.png" },

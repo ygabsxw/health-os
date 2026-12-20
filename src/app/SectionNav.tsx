@@ -23,6 +23,25 @@ export function SectionNav({
 	day?: string;
 	onView?: (view: "today" | "sleep") => void;
 }) {
+	const add = useRef<HTMLDialogElement>(null);
+	const register = (
+		<button
+			className="logButton"
+			type="button"
+			aria-label="Registrar"
+			aria-haspopup="dialog"
+			onClick={() => add.current?.showModal()}
+		>
+			<Icon name="plus" size={23} />
+			<span>Registrar</span>
+		</button>
+	);
+	const coach = (
+		<a href="/insights?tab=coach">
+			<Icon name="coach" />
+			Assistente
+		</a>
+	);
 	const menu = useRef<HTMLDialogElement>(null);
 	function item([url, icon, title]:
 		| (typeof primaryRoutes)[number]
@@ -55,7 +74,12 @@ export function SectionNav({
 				? `${url}?day=${day}`
 				: url;
 		return (
-			<Link key={url} href={href} aria-current={current}>
+			<Link
+				key={url}
+				href={href}
+				aria-current={current}
+				onClick={() => menu.current?.close()}
+			>
 				{contents}
 			</Link>
 		);
@@ -72,24 +96,33 @@ export function SectionNav({
 		<nav className="sectionNav" aria-label="Principal">
 			<div className="sideMenu">
 				<Brand />
+				{register}
 				<span>Meu dia</span>
 				{primaryRoutes.slice(0, 3).map(item)}
 				<span>Acompanhamento</span>
 				{primaryRoutes.slice(3).map(item)}
+				{coach}
+				<Link href="/energia">
+					<Icon name="bolt" />
+					Energia
+				</Link>
 				<div className="sideAccount">
 					{item(accountRoute)}
 					{logout}
 				</div>
 			</div>
 			<div className="bottomMenu">
-				{primaryRoutes.slice(0, 4).map(item)}
+				{primaryRoutes.slice(0, 2).map(item)}
+				{register}
+				{item(primaryRoutes[2])}
 				<button
 					type="button"
 					aria-haspopup="dialog"
 					aria-current={
 						active === "/insights" ||
 						active === "/configuracoes" ||
-						active === "/lab"
+						active.startsWith("/lab") ||
+						active === "/journal"
 							? "true"
 							: undefined
 					}
@@ -99,6 +132,35 @@ export function SectionNav({
 					Mais
 				</button>
 			</div>
+			<dialog ref={add} aria-label="Novo registro">
+				<div className="menuTitle">
+					Registrar
+					<button
+						type="button"
+						aria-label="Fechar"
+						onClick={() => add.current?.close()}
+					>
+						<Icon name="close" />
+					</button>
+				</div>
+				<div className="logGrid">
+					{(
+						[
+							["/treinos#fichas", "lift", "Treino"],
+							["/nutricao#meal-form", "food", "Refeição"],
+							["/nutricao#habits", "water", "Água"],
+							["/?view=check", "pulse", "Check-in"],
+							["/journal#habitos", "journal", "Hábito"],
+							["/?view=sleep", "sleep", "Sono"],
+						] as const
+					).map(([url, icon, label]) => (
+						<a href={url} key={url} onClick={() => add.current?.close()}>
+							<Icon name={icon} size={24} />
+							{label}
+						</a>
+					))}
+				</div>
+			</dialog>
 			<dialog ref={menu} aria-label="Mais áreas">
 				<div className="menuTitle">
 					Health OS
@@ -110,7 +172,9 @@ export function SectionNav({
 						<Icon name="close" />
 					</button>
 				</div>
+				{item(primaryRoutes[3])}
 				{item(primaryRoutes[4])}
+				{coach}
 				{item(accountRoute)}
 				<Link href="/energia">
 					<Icon name="bolt" size={19} />

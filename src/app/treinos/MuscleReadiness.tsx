@@ -113,9 +113,27 @@ export function MuscleReadiness({
 		(t) => t.key === simulation,
 	)?.workout;
 	const rows = muscleRows(records, at, settings);
-	const row = rows.find((r) => r.key === selected) ?? rows[0];
+	const ranked = rows
+		.filter((r) => r.score !== null)
+		.sort((a, b) =>
+			load ? b.week.sets - a.week.sets : (a.score ?? 100) - (b.score ?? 100),
+		);
+	const row = rows.find((r) => r.key === selected) ?? ranked[0] ?? rows[0];
 	if (!row) return null;
 	const { config, key, week, state, recent, events } = row;
+	const upcoming = extras.plans
+		?.filter((p) => p.day >= today && !p.cancelled && !p.done && p.template)
+		.sort((a, b) => a.day.localeCompare(b.day))
+		.find((p) => {
+			const w = extras.templates.find((t) => t.key === p.template)?.workout;
+			return (
+				w?.kind === "strength" &&
+				w.sets.some(
+					(s) =>
+						s.muscle === key || s.secondary === key || s.stabilizer === key,
+				)
+			);
+		});
 	const journal = [...(extras.feedback ?? []), ...feedback]
 		.filter(
 			(e) => Date.parse(e.at) <= at && e.muscles?.some((m) => m.muscle === key),
@@ -148,7 +166,7 @@ export function MuscleReadiness({
 		<section className="ready-map" id="musculos">
 			<div className="muscle-title">
 				<h2>Prontidão muscular</h2>
-				<a href="#muscle-lab">Comparar modelos ↓</a>
+				<a href="#fichas">Ver fichas →</a>
 			</div>
 			<div className="training-toolbar">
 				<div className="toggle">
@@ -188,9 +206,27 @@ export function MuscleReadiness({
 					: ""}{" "}
 				Selecione uma região para ver os detalhes.
 			</p>
+			{ranked.length > 0 && (
+				<div className="regionFocus">
+					{ranked.slice(0, 4).map((r) => (
+						<button
+							type="button"
+							key={r.key}
+							aria-pressed={r.key === key}
+							onClick={() => pick(r.key)}
+						>
+							{r.name}
+							<strong>{load ? fmt(r.week.sets) : pct(r.score)}</strong>
+						</button>
+					))}
+				</div>
+			)}
 			<div className="ready-layout">
 				<div>
 					<Anatomy rows={rows} selected={key} onPick={pick} load={load} />
+					<a className="muscleJump" href="#muscle-detail">
+						{row.name} · {load ? `${fmt(week.sets)} séries` : pct(row.score)} ↓
+					</a>
 					<details>
 						<summary>Lista de músculos · {rows.length} regiões</summary>
 						<div className="muscle-list">
@@ -216,7 +252,7 @@ export function MuscleReadiness({
 						</div>
 					</details>
 				</div>
-				<article className="muscle-detail">
+				<article className="muscle-detail" id="muscle-detail">
 					<div className="muscle-title">
 						<h3>{row.name}</h3>
 						<strong>{pct(row.score)}</strong>
@@ -234,6 +270,17 @@ export function MuscleReadiness({
 							))}
 						</select>
 					</label>
+					{upcoming && (!date || date === today) && (
+						<a className="plannedRegion" href="#calendario">
+							<small>
+								{row.name} no calendário ·{" "}
+								{upcoming.day === today
+									? "Hoje"
+									: upcoming.day.slice(5).split("-").reverse().join("/")}
+							</small>
+							{upcoming.title} →
+						</a>
+					)}
 					{state.last > 0 && (
 						<p>
 							Último estímulo em{" "}
@@ -250,26 +297,47 @@ export function MuscleReadiness({
 						</p>
 					) : (
 						<>
+							<p>{fmt(week.sets)} séries equivalentes nos últimos 7 dias</p>
 							<p>
-								{fmt(week.direct)} diretas + {fmt(week.indirect)} indiretas
-								equivalentes em 7 dias · {fmt(week.volume)} kg × reps ponderados
-							</p>
-							<p>
-								Fadiga residual de{" "}
-								{fmt(
-									settings.model === "linear"
-										? state.linearResidual
-										: state.residual,
-								)}{" "}
-								séries ponderadas · modelo{" "}
-								{settings.model === "linear" ? "linear" : "exponencial"}
+								{[
+									...new Set(
+										events
+											.filter((e) => e.at === state.last)
+											.map((e) => e.exercise),
+									),
+								].join(" · ")}
 							</p>
 							<RecoveryCurve row={row} at={at} model={settings.model} />
-							<p>
-								Confiança provisória · RIR em {recent.rir}/{recent.count} séries
-								de 42 dias. Sem RIR, fator 1. A estimativa não determina
-								segurança para treinar.
-							</p>
+							<small>
+								Projeção sem novas séries. A estimativa não determina segurança
+								para treinar.
+							</small>
+							<a className="coachLink" href="/insights?tab=coach&topic=treino">
+								Analisar minha carga ↗
+							</a>
+							<details>
+								<summary>Como estimamos</summary>
+								<p>
+									{fmt(week.direct)} diretas + {fmt(week.indirect)} indiretas
+									equivalentes em 7 dias · {fmt(week.volume)} kg × reps
+									ponderados
+								</p>
+								<p>
+									Fadiga residual de{" "}
+									{fmt(
+										settings.model === "linear"
+											? state.linearResidual
+											: state.residual,
+									)}{" "}
+									séries ponderadas · modelo{" "}
+									{settings.model === "linear" ? "linear" : "exponencial"}
+								</p>
+								<p>
+									Confiança provisória · RIR em {recent.rir}/{recent.count}{" "}
+									séries de 42 dias. Sem RIR, fator 1. A estimativa não
+									determina segurança para treinar.
+								</p>
+							</details>
 							<details>
 								<summary>Distribuição · 6 semanas e exercícios</summary>
 								<table>
@@ -425,7 +493,8 @@ export function MuscleReadiness({
 					<p role="status">{status}</p>
 				</article>
 			</div>
-			<div id="muscle-lab">
+			<details id="muscle-lab">
+				<summary>Comparar modelos e simular uma ficha</summary>
 				<h3>Algorithm Lab · {row.name}</h3>
 				<p>
 					Exponencial {pct(row.score === null ? null : state.exponential)} ·
@@ -515,7 +584,7 @@ export function MuscleReadiness({
 				<label>
 					Simular treino terminando neste instante
 					<select value={simulation} onChange={(e) => simulate(e.target.value)}>
-						<option value="">Selecione um template de musculação</option>
+						<option value="">Escolha uma ficha de musculação</option>
 						{extras.templates
 							.filter((t) => t.workout.kind === "strength")
 							.map((t) => (
@@ -540,10 +609,10 @@ export function MuscleReadiness({
 									" → " +
 									pct(r.score),
 							)
-							.join(" · ") || "Template sem músculos mapeados."}
+							.join(" · ") || "Ficha sem músculos mapeados."}
 					</p>
 				)}
-			</div>
+			</details>
 		</section>
 	);
 }

@@ -2,6 +2,14 @@ import { useId } from "react";
 import type { Daily } from "@/engines/overview";
 
 const paths = {
+	voice: "M2 10v4m4-8v12m4-15v18m4-14v10m4-12v14m4-9v4",
+	barcode: "M3 5v14m3-14v10m3-10v14m4-14v14m3-14v10m2-10v10m3-10v14",
+	photo:
+		"M3 7h4l2-3h6l2 3h4q1 0 1 1v11H2V8q0-1 1-1ZM8 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
+
+	plus: "M12 5v14M5 12h14",
+	coach: "M10 3Q10 12 2 12Q10 12 10 21Q10 12 18 12Q10 12 10 3ZM19 2v6m-3-3h6",
+	water: "M12 2Q5 11 5 15a7 7 0 0 0 14 0Q19 11 12 2ZM8.5 15q0 3 3.5 3.5",
 	more: "M4 12h.1M12 12h.1M20 12h.1",
 	journal: "M5 4a2 2 0 0 1 2-2h12v16H7a2 2 0 0 0 0 4h12M5 4v16M9 7h6M9 11h4",
 	food: "M4 3v5q0 3 3 3t3-3V3 M7 3v18 M19 21V3q-5 4-5 11h5",
@@ -9,7 +17,7 @@ const paths = {
 	trend: "M3 4v16h18 M6 14l5-6 4 3 6-7",
 	gear: "M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M12 2v2m0 16v2M2 12h2m16 0h2",
 	pulse: "M1 12h5l3-8 4 16 3-11 2 3h5",
-	today: "M3 4h7v7H3z M14 4h7v4h-7z M3 15h7v5H3z M14 12h7v8h-7z",
+	today: "M2 18h20M5 15a7 7 0 0 1 14 0M12 2v3M3 6l2 2m16-2-2 2M9 21h6",
 	sleep: "M20.8 14A9 9 0 0 1 10 3.2a9 9 0 1 0 10.8 10.8Z M18 2v5m-2.5-2.5h5",
 	calendar:
 		"M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2Z M7 3v4m10-4v4M3 10h18 M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1",

@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultMuscle } from "@/engines/muscle";
 import { muscles, relativeVolumes } from "@/engines/training";
 import type { Draft } from "@/validation/training";
 import { totals, type Workout, workout } from "@/validation/workouts";
 import { Icon } from "../dashboard/ui";
+import { useVisibleTab } from "../useVisibleTab";
 import { RestTimer } from "./RestTimer";
 import { Routines } from "./Routines";
 import { SetEditor } from "./SetEditor";
 import { ExerciseNames, Progress, Summary } from "./Strength";
 import { number, optional, readSets } from "./setFields";
 import { TrainingHistory } from "./TrainingHistory";
+import { snapshot, useActiveDraft } from "./useActiveDraft";
 import { useTraining } from "./useTraining";
 
 function localTime(at: string) {
@@ -53,8 +55,10 @@ function WorkoutClockDisplay({
 		return () => clearInterval(timer);
 	}, [clock]);
 	return (
-		<b>
-			{Math.floor(secs / 60)} min {secs % 60} s ativos
+		<b className="workoutTime">
+			<small>Tempo ativo</small>
+			{String(Math.floor(secs / 60)).padStart(2, "0")}:
+			{String(secs % 60).padStart(2, "0")}
 		</b>
 	);
 }
@@ -73,27 +77,37 @@ export function Training({ timezone }: { timezone: string }) {
 		change,
 	} = useTraining();
 	const [section, setSection] = useState<TrainingSection>("workout-form");
+	useVisibleTab(section);
 	useEffect(() => {
 		function syncTab() {
 			const key = location.hash.slice(1);
 			setSection(
-				key === "muscle-lab"
+				key === "muscle-lab" || key === "muscle-detail"
 					? "musculos"
 					: (sections.find(([value]) => value === key)?.[0] ?? "workout-form"),
 			);
 			if (key === "muscle-lab")
-				requestAnimationFrame(() =>
-					document.getElementById(key)?.scrollIntoView(),
-				);
+				requestAnimationFrame(() => {
+					const lab = document.getElementById(key);
+					if (lab instanceof HTMLDetailsElement) {
+						lab.open = true;
+						lab.scrollIntoView();
+					}
+				});
 		}
 		syncTab();
 		window.addEventListener("hashchange", syncTab);
 		return () => window.removeEventListener("hashchange", syncTab);
 	}, []);
-	function openTab(key: TrainingSection) {
+	const openTab = useCallback((key: TrainingSection) => {
 		setSection(key);
+		requestAnimationFrame(() =>
+			document
+				.querySelector(".workspace nav.toggle [aria-pressed=true]")
+				?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+		);
 		window.history.replaceState(window.history.state, "", `#${key}`);
-	}
+	}, []);
 	const [kind, setKind] = useState<Workout["kind"]>("strength");
 	const [rows, setRows] = useState(1);
 	const [seed, setSeed] = useState<Workout | null>(null);
@@ -110,6 +124,55 @@ export function Training({ timezone }: { timezone: string }) {
 	const [restEnd, setRestEnd] = useState(0);
 	const [draft, restore] = useState<Draft>();
 	const formRef = useRef<HTMLFormElement>(null);
+	const auto = Boolean(persist && extras.extended && extras.planning);
+	const saved = useCallback(
+		(data: Draft | null) =>
+			setLibrary((current) => ({ ...current, draft: data })),
+		[setLibrary],
+	);
+	const progress = useActiveDraft(
+		formRef,
+		auto,
+		kind,
+		rows,
+		clock,
+		restEnd,
+		saved,
+	);
+	const [ownsDraft, own] = useState(false);
+	const [showOptions, options] = useState(false);
+	const resume = useCallback(
+		(d: Draft) => {
+			const fields = new Map(d.fields);
+			own(true);
+			const until = Number(fields.get("restEnd"));
+			setRestEnd(until > Date.now() ? until : 0);
+			setGuided(fields.has("guided"));
+			setKind(d.kind);
+			setRows(d.rows);
+			setSeed(null);
+			setEditing(false);
+			complete(undefined);
+			setFormKey((k) => k + 1);
+			restore(d);
+			tick(
+				d.started
+					? {
+							start: d.started,
+							running: Number(fields.get("running")) || 0,
+							elapsed: d.active ?? 0,
+						}
+					: undefined,
+			);
+			openTab("workout-form");
+			requestAnimationFrame(() => formRef.current?.scrollIntoView());
+		},
+		[openTab],
+	);
+	useEffect(() => {
+		if (!busy && location.hash === "#retomar" && extras.draft && !ownsDraft)
+			resume(extras.draft);
+	}, [busy, extras.draft, ownsDraft, resume]);
 	const activeSeconds = () =>
 		clock
 			? Math.floor(
@@ -142,38 +205,35 @@ export function Training({ timezone }: { timezone: string }) {
 	}, [draft]);
 	function saveDraft() {
 		if (!formRef.current) return;
-		const fields = Array.from(
-			new FormData(formRef.current),
-			([name, value]): [string, string] => [name, String(value)],
-		);
-		void change([
-			{
-				category: "draft",
-				key: "current",
-				value: {
-					data: {
-						kind,
-						rows:
-							kind === "strength"
-								? fields.filter(([key]) => key === "setIndex").length
-								: rows,
-						fields: fields.filter(
-							([key, value]) => key !== "setIndex" && value !== "",
-						),
-						started: clock?.start,
-						active: clock ? activeSeconds() * 1000 : undefined,
-					},
-				},
-			},
-		]);
+		const data = snapshot(formRef.current, kind, rows, clock, restEnd);
+		if (
+			extras.draft &&
+			!ownsDraft &&
+			!window.confirm("Substituir o rascunho guardado?")
+		)
+			return;
+		own(true);
+		if (auto) void progress.save(data);
+		else void change([{ category: "draft", key: "current", value: { data } }]);
 	}
 	function startClock() {
+		if (
+			auto &&
+			extras.draft &&
+			!ownsDraft &&
+			!window.confirm("Substituir o rascunho guardado pelo novo treino?")
+		)
+			return;
+		begin();
+	}
+	function begin() {
 		const form = formRef.current;
 		if (!form) return;
+		own(auto || ownsDraft);
+		options(false);
+		complete(undefined);
 		const now = Date.now();
-		form
-			.querySelector<HTMLInputElement>("[name=start]")
-			?.setAttribute("readonly", "");
+
 		const start = form.querySelector<HTMLInputElement>("[name=start]");
 		if (start) start.value = localTime(new Date(now).toISOString());
 		tick({ start: now, running: now, elapsed: 0 });
@@ -213,6 +273,10 @@ export function Training({ timezone }: { timezone: string }) {
 	const expected = useRef("");
 	const retry = useRef<{ id: string; signature: string } | null>(null);
 	function reuse(value: Workout, edit = false) {
+		if (clock && !window.confirm("Sair do treino em andamento?")) return false;
+		own(false);
+		options(false);
+		complete(undefined);
 		tick(undefined);
 		setRestEnd(0);
 		setSeed(value);
@@ -226,8 +290,11 @@ export function Training({ timezone }: { timezone: string }) {
 		setFormKey((key) => key + 1);
 		openTab("workout-form");
 		requestAnimationFrame(() => formRef.current?.scrollIntoView());
+		return true;
 	}
 	function reset() {
+		own(false);
+		options(false);
 		tick(undefined);
 		setRestEnd(0);
 		setSeed(null);
@@ -347,8 +414,20 @@ export function Training({ timezone }: { timezone: string }) {
 					],
 				}));
 			} else setTemporary((current) => [entry, ...current]);
+			if (ownsDraft) {
+				if (auto) void progress.save(null);
+				else
+					await change([
+						{ category: "draft", key: "current", value: { data: null } },
+					]);
+			}
 			reset();
 			complete(entry);
+			requestAnimationFrame(() =>
+				document
+					.getElementById("finishedWorkout")
+					?.scrollIntoView({ block: "center" }),
+			);
 			retry.current = null;
 			setMessage(persist ? "Treino salvo." : "Treino registrado nesta aba.");
 		} catch {
@@ -361,13 +440,11 @@ export function Training({ timezone }: { timezone: string }) {
 	}
 	return (
 		<>
-			<p>
-				{persist
-					? "Registre sessões e acompanhe sua evolução."
-					: library.canSave
-						? "A migração 004 habilita o histórico. Nesta tela, os registros ficam na memória da aba."
-						: "Os novos registros ficam na memória desta aba até sair ou recarregar."}
-			</p>
+			{!busy && !persist && (
+				<p>
+					Modo temporário · Os registros ficam nesta aba até sair ou recarregar.
+				</p>
+			)}
 			<nav className="toggle" aria-label="Seções de treino">
 				{sections.map(([key, label, icon]) => (
 					<button
@@ -387,8 +464,67 @@ export function Training({ timezone }: { timezone: string }) {
 					012.
 				</p>
 			)}
+			{section !== "workout-form" && clock && (
+				<button
+					className="sessionReturn"
+					type="button"
+					onClick={() => openTab("workout-form")}
+				>
+					<Icon name="lift" />
+					Voltar ao treino <WorkoutClockDisplay clock={clock} />
+				</button>
+			)}
+			{section === "workout-form" &&
+				!clock &&
+				!editing &&
+				!busy &&
+				extras.draft &&
+				!ownsDraft && (
+					<button
+						type="button"
+						className="sessionReturn"
+						onClick={() => extras.draft && resume(extras.draft)}
+					>
+						<Icon name="play" />
+						Retomar treino{" "}
+						<small>
+							{extras.draft.kind === "strength" ? "Musculação" : "Jiu-Jitsu"}
+						</small>
+					</button>
+				)}
+			{section === "workout-form" &&
+				!clock &&
+				!editing &&
+				!seed &&
+				!ownsDraft && (
+					<div className="startShelf">
+						<button type="button" onClick={() => openTab("fichas")}>
+							<Icon name="journal" />
+							<span>
+								<b>Treinar com ficha</b>
+								<small>
+									{extras.templates.length
+										? extras.templates
+												.slice(0, 3)
+												.map((t) => t.name)
+												.join(" · ")
+										: "Monte sua primeira rotina"}
+								</small>
+							</span>
+							<Icon name="right" />
+						</button>
+					</div>
+				)}
+			{section === "workout-form" && completed && (
+				<Summary
+					entry={records.find((w) => w.id === completed.id) ?? completed}
+					records={records}
+					extras={extras}
+					timezone={timezone}
+				/>
+			)}
 			<div
-				hidden={section !== "workout-form"}
+				hidden={section !== "workout-form" || !clock}
 				className={restEnd ? "restDock active" : "restDock"}
 			>
 				<RestTimer until={restEnd} setUntil={setRestEnd} />
@@ -402,19 +538,28 @@ export function Training({ timezone }: { timezone: string }) {
 					change={change}
 					start={(value) => {
 						if (
-							(clock || editing) &&
-							!window.confirm("Substituir a sessão em andamento pela ficha?")
+							editing &&
+							!window.confirm("Sair da edição para iniciar a ficha?")
 						)
 							return;
-						reuse(value);
+						if (
+							auto &&
+							!clock &&
+							extras.draft &&
+							!ownsDraft &&
+							!window.confirm("Substituir o rascunho guardado por esta ficha?")
+						)
+							return;
+						if (!reuse(value)) return;
 						setGuided(value.kind === "strength");
-						requestAnimationFrame(startClock);
+						requestAnimationFrame(() => begin());
 					}}
 				/>
 			</div>
 			<form
 				hidden={section !== "workout-form"}
 				id="workout-form"
+				className={clock ? "inSession" : ""}
 				ref={formRef}
 				key={formKey}
 				onSubmit={(e) => {
@@ -428,11 +573,11 @@ export function Training({ timezone }: { timezone: string }) {
 							? "Editar sessão"
 							: clock
 								? "Treino em andamento"
-								: "Nova sessão"}
+								: "Treino livre"}
 					</legend>
 					{guided && <input type="hidden" name="guided" value="1" />}
 					{!editing && (
-						<div className="actions">
+						<div className="actions sessionControls">
 							{clock ? (
 								<>
 									<WorkoutClockDisplay clock={clock} />
@@ -452,6 +597,15 @@ export function Training({ timezone }: { timezone: string }) {
 									</button>
 									<button
 										type="button"
+										aria-expanded={showOptions}
+										aria-label="Opções do treino"
+										onClick={() => options(!showOptions)}
+									>
+										<Icon name="more" />
+									</button>
+									<button
+										hidden={!showOptions}
+										type="button"
 										onClick={() => {
 											tick(undefined);
 											setRestEnd(0);
@@ -461,60 +615,52 @@ export function Training({ timezone }: { timezone: string }) {
 									</button>
 								</>
 							) : (
-								<button type="button" onClick={startClock}>
+								<button className="primary" type="button" onClick={startClock}>
 									Iniciar agora
 								</button>
 							)}
-							<button type="button" onClick={saveDraft}>
+							<button
+								hidden={!!clock && !showOptions}
+								type="button"
+								onClick={saveDraft}
+							>
 								Guardar rascunho
 							</button>
-							{extras.draft && (
-								<>
-									<button
-										type="button"
-										onClick={() => {
-											const d = extras.draft;
-											if (!d) return;
-											setRestEnd(0);
-											setGuided(d.fields.some(([key]) => key === "guided"));
-											setKind(d.kind);
-											setRows(d.rows);
-											setSeed(null);
-											setFormKey((k) => k + 1);
-											restore(d);
-											tick(
-												d.started
-													? {
-															start: d.started,
-															running: 0,
-															elapsed: d.active ?? 0,
-														}
-													: undefined,
-											);
-										}}
-									>
-										Restaurar rascunho
-									</button>
-									<button
-										type="button"
-										onClick={() =>
-											change([
-												{
-													category: "draft",
-													key: "current",
-													value: { data: null },
-												},
-											])
+							{extras.draft && !clock && (
+								<button
+									type="button"
+									onClick={() => {
+										if (
+											extras.draft &&
+											window.confirm("Arquivar o rascunho guardado?")
+										) {
+											if (auto) void progress.save(null);
+											else
+												void change([
+													{
+														category: "draft",
+														key: "current",
+														value: { data: null },
+													},
+												]);
 										}
-									>
-										Arquivar rascunho
-									</button>
-								</>
+									}}
+								>
+									Arquivar rascunho
+								</button>
 							)}
 						</div>
 					)}
-					<div className="controls">
-						<label hidden={guided && !!clock}>
+					{progress.status &&
+						(clock ||
+							progress.status.includes("confirmação") ||
+							progress.status.includes("arquivar")) && (
+							<small className="saveHint" aria-live="polite">
+								{progress.status}
+							</small>
+						)}
+					<div className="controls sessionMeta">
+						<label hidden={!!clock}>
 							Modalidade
 							<select
 								value={kind}
@@ -533,7 +679,7 @@ export function Training({ timezone }: { timezone: string }) {
 								<option value="jiu">Jiu-Jitsu</option>
 							</select>
 						</label>
-						<label hidden={guided && !!clock}>
+						<label hidden={!!clock}>
 							Início no horário deste dispositivo
 							<input
 								name="start"
@@ -545,7 +691,7 @@ export function Training({ timezone }: { timezone: string }) {
 								required
 							/>
 						</label>
-						<label hidden={guided && !!clock}>
+						<label hidden={!!clock}>
 							Duração em minutos
 							<input
 								name="minutes"
@@ -556,17 +702,6 @@ export function Training({ timezone }: { timezone: string }) {
 								min="1"
 								max="720"
 								required
-							/>
-						</label>
-						<label>
-							Esforço percebido (0–10)
-							<input
-								name="rpe"
-								defaultValue={seed?.rpe}
-								type="number"
-								min="0"
-								max="10"
-								step=".5"
 							/>
 						</label>
 						{kind === "jiu" && (
@@ -681,6 +816,7 @@ export function Training({ timezone }: { timezone: string }) {
 							draft={draft}
 							planning={editing}
 							guided={guided}
+							active={!!clock}
 							onRest={clock?.running ? setRestEnd : undefined}
 						/>
 					) : (
@@ -738,10 +874,28 @@ export function Training({ timezone }: { timezone: string }) {
 							</div>
 						</>
 					)}
-					<label>
-						Observações
-						<textarea name="notes" maxLength={600} defaultValue={seed?.notes} />
-					</label>
+					<details className="finishNotes">
+						<summary>Esforço e observações</summary>
+						<label>
+							Esforço percebido (0–10)
+							<input
+								name="rpe"
+								defaultValue={seed?.rpe}
+								type="number"
+								min="0"
+								max="10"
+								step=".5"
+							/>
+						</label>
+						<label>
+							Observações
+							<textarea
+								name="notes"
+								maxLength={600}
+								defaultValue={seed?.notes}
+							/>
+						</label>
+					</details>
 					{editing && (
 						<button type="button" onClick={reset}>
 							Cancelar edição
@@ -758,15 +912,9 @@ export function Training({ timezone }: { timezone: string }) {
 					</button>
 				</fieldset>
 			</form>
-			<p role="status">{message}</p>
-			{section === "workout-form" && completed && (
-				<Summary
-					entry={records.find((w) => w.id === completed.id) ?? completed}
-					records={records}
-					extras={extras}
-					timezone={timezone}
-				/>
-			)}
+			<p role="status" className="sessionMessage">
+				{message}
+			</p>
 			{section === "historico" && <Progress records={records} />}
 			<TrainingHistory
 				section={section}

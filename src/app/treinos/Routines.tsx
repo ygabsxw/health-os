@@ -166,14 +166,6 @@ export function Routines({
 							) : (
 								<p>Jiu-Jitsu · {w.rounds.length} rounds</p>
 							)}
-							{groups.map(({ name, index, sets }) => (
-								<div key={index} className="routineItem">
-									<b>{name}</b>
-									<p>{sets.join("  ·  ")}</p>
-									<Guide name={name} />
-								</div>
-							))}
-							{w.notes && <p>{w.notes}</p>}
 							<div className="actions">
 								<button
 									type="button"
@@ -197,6 +189,14 @@ export function Routines({
 									Excluir
 								</button>
 							</div>
+							{groups.map(({ name, index, sets }) => (
+								<div key={index} className="routineItem">
+									<b>{name}</b>
+									<p>{sets.join("  ·  ")}</p>
+									<Guide name={name} />
+								</div>
+							))}
+							{w.notes && <p>{w.notes}</p>}
 						</article>
 					);
 				})}

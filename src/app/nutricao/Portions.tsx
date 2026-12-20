@@ -126,12 +126,16 @@ function LabelEntry({
 }
 
 export function Portions({
+	favoriteIds,
+	recentIds,
 	createFood,
 	options,
 	seed,
 }: {
 	createFood: (value: Food) => Promise<string | undefined>;
 	options: Map<string, FoodRecord>;
+	favoriteIds: string[];
+	recentIds: string[];
 	seed?: { foodId: string; foodRevision: number; grams: number }[];
 }) {
 	const [lines, set] = useState<Line[]>(() =>
@@ -144,6 +148,7 @@ export function Portions({
 				}))
 			: [{ id: 0, key: "", amount: "", serving: false }],
 	);
+	const [category, selectCategory] = useState("Todos");
 	const [query, search] = useState("");
 	const [host, open] = useState<Element | null>(null);
 	const list = [...options.entries()];
@@ -155,8 +160,12 @@ export function Portions({
 	}
 	const full = lines.length >= 40 && lines.every((l) => l.key);
 
-	const results = list.filter(([, f]) =>
-		normalize(`${f.name} ${f.aliases ?? ""}`).includes(normalize(query)),
+	const results = list.filter(
+		([, f]) =>
+			(query.trim() ||
+				category === "Todos" ||
+				(category === "Favoritos" ? favoriteIds : recentIds).includes(f.id)) &&
+			normalize(`${f.name} ${f.aliases ?? ""}`).includes(normalize(query)),
 	);
 	function patch(id: number, values: Partial<Line>) {
 		set(lines.map((l) => (l.id === id ? { ...l, ...values } : l)));
@@ -204,23 +213,39 @@ export function Portions({
 					}}
 				/>
 			</label>
+			{!query && (recentIds.length > 0 || favoriteIds.length > 0) && (
+				<div className="portionSteps">
+					{["Todos", "Recentes", "Favoritos"].map((c) => (
+						<button
+							type="button"
+							aria-pressed={category === c}
+							key={c}
+							onClick={() => selectCategory(c)}
+						>
+							{c}
+						</button>
+					))}
+				</div>
+			)}
 			<div className="foodMatches">
 				{!results.length && <p>Nenhum alimento encontrado.</p>}
-				{results.slice(0, query ? 12 : 4).map(([key, f]) => (
-					<button
-						key={key}
-						type="button"
-						disabled={full}
-						onClick={() => add(key)}
-					>
-						＋ {f.name}{" "}
-						<small>
-							{f.per100.kcal == null
-								? ""
-								: `${fmt.format(f.per100.kcal)} kcal / 100 g`}
-						</small>
-					</button>
-				))}
+				{results
+					.slice(0, query || category !== "Todos" ? 12 : 4)
+					.map(([key, f]) => (
+						<button
+							key={key}
+							type="button"
+							disabled={full}
+							onClick={() => add(key)}
+						>
+							＋ {f.name}{" "}
+							<small>
+								{f.per100.kcal == null
+									? ""
+									: `${fmt.format(f.per100.kcal)} kcal / 100 g`}
+							</small>
+						</button>
+					))}
 			</div>
 			{query.trim() && (
 				<button

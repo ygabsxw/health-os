@@ -57,6 +57,7 @@ test("nutrition is private, and manual registration calculates a meal in the bro
 					"src/app/style.css",
 					"src/app/interface.css",
 					"src/app/studio.css",
+					"src/app/experience.css",
 					"src/app/lab/lab.css",
 					"src/app/treinos/training.css",
 				].map(async (file) => await readFile(file, "utf8")),
@@ -105,6 +106,9 @@ test("nutrition is private, and manual registration calculates a meal in the bro
 	await page.getByRole("button", { name: "Registrar refeição" }).click();
 	const totals = page.getByRole("region", { name: "Totais do dia" });
 	await expect(totals.getByText("150 kcal")).toBeVisible();
+	await page.locator(".repeatMeals button").first().click();
+	await expect(page.locator(".macroPreview")).toContainText("150 kcal");
+	await expect(totals.getByText("150 kcal")).toBeVisible();
 	await expect(totals.getByText("7,5 g")).toBeVisible();
 	await page.getByRole("button", { name: "Receitas", exact: true }).click();
 	await page.getByLabel("Nome da receita").fill("Receita sintética");
@@ -135,5 +139,10 @@ test("nutrition is private, and manual registration calculates a meal in the bro
 	await page.getByLabel(/^Quantidade/).fill("300");
 	await page.getByRole("button", { name: "Salvar lançamento" }).click();
 	await expect(page.getByText("300 mL", { exact: true })).toBeVisible();
+	await page
+		.locator(".quickWater button")
+		.filter({ hasText: "200 mL" })
+		.click();
+	await expect(page.getByText("500 mL", { exact: true })).toBeVisible();
 	expect(methods).toEqual(["GET"]);
 });

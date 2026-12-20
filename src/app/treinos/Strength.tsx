@@ -301,10 +301,29 @@ export function Summary({
 	const workCount =
 		entry.kind === "strength" ? entry.sets.filter((s) => !s.warmup).length : 0;
 	return (
-		<article className="banner">
-			<h3>
-				Sessão concluída · {entry.minutes} min · RPE {entry.rpe ?? "—"}
-			</h3>
+		<article className="banner" id="finishedWorkout">
+			<h3>Sessão concluída</h3>
+			<div className="sessionStats">
+				<div>
+					<small>Duração</small>
+					<b>{entry.minutes} min</b>
+				</div>
+				{entry.kind === "strength" ? (
+					<div>
+						<small>Exercícios</small>
+						<b>{new Set(entry.sets.map((s) => s.exercise)).size}</b>
+					</div>
+				) : (
+					<div>
+						<small>Rounds</small>
+						<b>{entry.rounds.length}</b>
+					</div>
+				)}
+				<div>
+					<small>Esforço</small>
+					<b>{entry.rpe !== undefined ? `${entry.rpe}/10` : "—"}</b>
+				</div>
+			</div>
 			{entry.kind === "strength" && (
 				<>
 					<p>
@@ -312,17 +331,28 @@ export function Summary({
 						{totals(entry).volume} kg × reps
 					</p>
 					{prs.length > 0 && <p>Recorde de carga · {prs.join(", ")}</p>}
-					<p>
-						{rows
-							.map(
-								(r) =>
-									`${r.name} ${r.events.reduce((sum, e) => sum + e.sets, 0).toFixed(1)}`,
-							)
-							.join(" · ") || "Sem grupos mapeados"}
-					</p>
-					<a href="#musculos">Ver mapa muscular</a>
+					<details>
+						<summary>Séries por grupo muscular</summary>
+						<p>
+							{rows
+								.map(
+									(r) =>
+										`${r.name} ${r.events.reduce((sum, e) => sum + e.sets, 0).toFixed(1)}`,
+								)
+								.join(" · ") || "Sem grupos mapeados"}
+						</p>
+					</details>
+					<a href="#musculos">Ver mapa muscular →</a>
 				</>
 			)}
+			<div className="relatedLinks">
+				<a
+					href={`/journal?day=${localDay(new Date(entry.startedAt), timezone)}#pos-treino`}
+				>
+					Como me senti
+				</a>
+				<a href="#historico">Ver evolução</a>
+			</div>
 			{links.length > 0 && (
 				<p>
 					<a href="#vinculos">

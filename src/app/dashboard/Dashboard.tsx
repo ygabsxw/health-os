@@ -35,7 +35,7 @@ const views = {
 const titles = {
 	...views,
 	recovery: "Recuperação",
-	strain: "Strain",
+	strain: "Esforço · Strain",
 } as const;
 
 type Page = keyof typeof titles;
@@ -46,7 +46,7 @@ function demoBriefing(day: string): AiResponse {
 		model: "demo-v1",
 		day,
 		summary:
-			"Modo demonstração ativo com série sintética: sono consistente, Strain moderado e check-in pronto para simulação.",
+			"Seu sono se manteve regular. Veja como sua energia varia ao longo do dia e registre como você se sente.",
 		facts: [
 			{
 				statement: "Exemplo sintético sem conexão externa ou leitura da conta.",
@@ -138,7 +138,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 				if (!controller.signal.aborted) {
 					setData(null);
 					setWarning(
-						"Não foi possível carregar seus dados. Verifique a conexão ou a configuração do banco.",
+						"Não foi possível carregar seus dados. Confira sua conexão e tente novamente.",
 					);
 				}
 			} finally {
@@ -152,6 +152,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 		const key = params.get("view"),
 			day = params.get("day");
 		if (key && Object.hasOwn(titles, key)) setPage(key as Page);
+		setDetail(params.get("detail") === "1");
 		void refresh(
 			day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined,
 			key === "strain" ? 90 : 30,
@@ -191,10 +192,9 @@ export function Dashboard({ timezone }: { timezone: string }) {
 		[sample, today],
 	);
 	useEffect(() => {
-		if (sample) return;
 		void loadBriefing(false);
 		return () => briefingActive.current?.abort();
-	}, [loadBriefing, sample]);
+	}, [loadBriefing]);
 	const last = data?.days.at(-1);
 	const dateKey = last?.day ?? today;
 	const pending = sample ? simulation : memory;
@@ -378,7 +378,7 @@ export function Dashboard({ timezone }: { timezone: string }) {
 			setMemory(null);
 			void refresh();
 		} else setMemory(entry);
-		setPage("today");
+		navigate("today");
 		setNotice(
 			sample
 				? "Check-in simulado."
@@ -428,9 +428,16 @@ export function Dashboard({ timezone }: { timezone: string }) {
 									: `Painel atualizado às ${clock(data.at, timezone)}`}
 					</button>
 					<div className="tools">
-						<button className="demoButton" type="button" onClick={toggleDemo}>
+						<button
+							className={
+								sample || warning ? "demoButton" : "demoButton previewOnly"
+							}
+							aria-label={sample ? "Sair da demo" : "Demonstração"}
+							type="button"
+							onClick={toggleDemo}
+						>
 							<Icon name={sample ? "close" : "play"} size={15} />
-							{sample ? "Sair da demo" : "Demonstração"}
+							<span>{sample ? "Sair da demo" : "Demonstração"}</span>
 						</button>
 						<button
 							type="button"
@@ -464,12 +471,12 @@ export function Dashboard({ timezone }: { timezone: string }) {
 								weekday: "short",
 								day: "numeric",
 								month: "long",
-								year: "numeric",
 							})}
 						</p>
 					</div>
 					{historical ? (
 						<div className="dates">
+							<Icon name="calendar" size={18} />
 							<button
 								type="button"
 								aria-label="Dia anterior"
@@ -501,46 +508,18 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						</div>
 					) : null}
 				</div>
-				<div className="actionRail">
-					{dateKey !== today && (
+				<div className="dayActions">
+					{page !== "today" || dateKey !== today ? (
 						<button type="button" onClick={() => navigate("today")}>
+							<Icon name="left" size={16} />
 							Hoje
 						</button>
-					)}
+					) : null}
 					{page !== "check" && dateKey === today && (
-						<button
-							className="cta"
-							type="button"
-							onClick={() => navigate("check")}
-						>
+						<button type="button" onClick={() => navigate("check")}>
 							<Icon name="check" size={17} />
 							{current ? "Editar check-in" : "Fazer check-in"}
 						</button>
-					)}
-					{!sample && (
-						<details className="addEntry">
-							<summary>
-								+ Registrar <Icon name="down" size={15} />
-							</summary>
-							<div>
-								<a href={`/journal?day=${dateKey}`}>
-									<Icon name="journal" />
-									Hábito
-								</a>
-								<a href={`/nutricao?day=${dateKey}`}>
-									<Icon name="food" />
-									Refeição
-								</a>
-								<a href="/treinos#fichas">
-									<Icon name="journal" />
-									Ficha
-								</a>
-								<a href="/treinos#workout-form">
-									<Icon name="lift" />
-									Treino
-								</a>
-							</div>
-						</details>
 					)}
 					<button type="button" onClick={() => navigate("calendar", dateKey)}>
 						<Icon name="calendar" size={16} />
@@ -564,8 +543,8 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						</button>
 					</div>
 				) : busy ? (
-					<p className="tile" role="status">
-						Carregando painel…
+					<p className="tile loadingDay" role="status">
+						Preparando seu dia…
 					</p>
 				) : (
 					row &&
@@ -573,97 +552,92 @@ export function Dashboard({ timezone }: { timezone: string }) {
 						<>
 							{page === "today" && (
 								<>
-									<div className="vitals">
-										<Summary row={row} models={data.models} select={view} />
-										<Battery
-											key={dateKey + String(sample)}
-											day={dateKey}
-											demo={sample}
-										/>
-									</div>
-									<div className="pair">
-										<Week
-											days={rows}
-											focus={focus}
-											choose={(next) => {
-												focusTouched.current = true;
-												setFocus(next);
-											}}
-											open={(day) => navigate("calendar", day, true)}
-										/>
-										{dateKey === today ? (
+									<div className="dayLead">
+										<div className="vitals">
+											<Summary
+												days={rows}
+												row={row}
+												models={data.models}
+												select={view}
+											/>
+											<Battery
+												key={dateKey + String(sample)}
+												day={dateKey}
+												demo={sample}
+											/>
+										</div>
+										<div className="dayContext">
+											{dateKey === today && (
+												<BriefingCard
+													briefing={briefing}
+													busy={briefingBusy}
+													sample={sample}
+													onRefresh={() => void loadBriefing(true)}
+												/>
+											)}
 											<section className="tile feeling">
-												<div className="bar">
-													<h2>Check-in diário</h2>
-													<Icon name="check" />
-												</div>
-												{current ? (
-													<Ratings entry={current} />
+												{dateKey === today ? (
+													<button
+														type="button"
+														className="feelAction"
+														onClick={() => navigate("check")}
+													>
+														<Icon name="pulse" size={26} />
+														<span>
+															{current
+																? "Check-in registrado"
+																: "Como você está?"}
+															<small>
+																{current
+																	? "Revisar suas respostas"
+																	: "Avalie sua energia e disposição"}
+															</small>
+														</span>
+														<Icon name="right" size={16} />
+													</button>
 												) : (
-													<>
-														<h3>Como você está hoje?</h3>
-														<p>
-															Registre sua energia, fadiga, estresse e dor
-															muscular.
-														</p>
-													</>
+													<h2>Check-in</h2>
 												)}
-												<button
-													type="button"
-													className="textBtn"
-													onClick={() => navigate("check")}
-												>
-													{current ? "Revisar respostas" : "Começar"}{" "}
-													<Icon name="arrow" size={17} />
-												</button>
-											</section>
-										) : (
-											<section className="tile feeling">
-												<h2>Check-in</h2>
 												{row.checkin ? (
 													<Ratings entry={row.checkin} />
 												) : (
-													<p>Sem respostas registradas.</p>
-												)}
-												{!sample && (
-													<a
-														className="textBtn"
-														href={`/journal?day=${dateKey}`}
-													>
-														Abrir diário ↗
-													</a>
+													dateKey !== today && <p>Sem respostas registradas.</p>
 												)}
 											</section>
-										)}
+										</div>
 									</div>
-									{dateKey === today && (
-										<BriefingCard
-											briefing={briefing}
-											busy={briefingBusy}
-											sample={sample}
-											onRefresh={() => void loadBriefing(true)}
-										/>
-									)}
 									{!sample && <h2 className="groupTitle">Rotina do dia</h2>}
 									{!sample && (
 										<DayFlow key={dateKey} day={dateKey} data={data} />
 									)}
-									<h2 className="groupTitle">Tendências e atividades</h2>
-									<Signals
+									<h2 className="groupTitle">Sua semana</h2>
+									<Week
 										days={rows}
+										focus={focus}
+										choose={(next) => {
+											focusTouched.current = true;
+											setFocus(next);
+										}}
 										open={(day) => navigate("calendar", day, true)}
-										initial={sample ? 0 : 3}
-										expand={
-											sample
-												? undefined
-												: (n) =>
-														void refresh(
-															dateKey,
-															n > 90 ? 365 : n > 30 ? 180 : 90,
-															true,
-														)
-										}
 									/>
+									<details className="exploreDay">
+										<summary>Saúde e tendências</summary>
+										<Signals
+											days={rows}
+											open={(day) => navigate("calendar", day, true)}
+											initial={sample ? 0 : 3}
+											expand={
+												sample
+													? undefined
+													: (n) =>
+															void refresh(
+																dateKey,
+																n > 90 ? 365 : n > 30 ? 180 : 90,
+																true,
+															)
+											}
+										/>
+									</details>
 									<GarminActivities activities={row.garmin?.activities ?? []} />
 									<button
 										className="tile sourceLink"
@@ -688,6 +662,14 @@ export function Dashboard({ timezone }: { timezone: string }) {
 							{page === "sleep" && (
 								<>
 									<Night row={row} zone={data.zone} />
+									{!sample && (
+										<a
+											className="coachLink"
+											href="/insights?tab=coach&topic=sono"
+										>
+											Analisar meu sono ↗
+										</a>
+									)}
 									<SleepPlanner
 										key={dateKey}
 										data={data}
@@ -712,14 +694,15 @@ export function Dashboard({ timezone }: { timezone: string }) {
 							)}
 							{page === "recovery" && (
 								<>
-									<button
-										className="textBtn back"
-										type="button"
-										onClick={() => navigate("today", today)}
-									>
-										<Icon name="left" /> Voltar para Hoje
-									</button>
 									<Factors row={row} data={data} />
+									{!sample && (
+										<a
+											className="coachLink"
+											href="/insights?tab=coach&topic=recuperacao"
+										>
+											Entender minha recuperação ↗
+										</a>
+									)}
 									<Signals
 										days={rows}
 										initial={0}
@@ -737,13 +720,6 @@ export function Dashboard({ timezone }: { timezone: string }) {
 							)}
 							{page === "strain" && (
 								<>
-									<button
-										className="textBtn back"
-										type="button"
-										onClick={() => navigate("today", today)}
-									>
-										<Icon name="left" /> Voltar para Hoje
-									</button>
 									<Sessions row={row} data={data} />
 									<Signals
 										days={rows}

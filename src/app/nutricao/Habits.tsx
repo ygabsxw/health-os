@@ -135,8 +135,33 @@ export function Habits({
 					</dd>
 				</div>
 			</dl>
+			{!editing && (
+				<div className="quickWater">
+					{(goal?.shortcuts ?? [200, 350, 500]).map((v) => (
+						<button
+							type="button"
+							key={v}
+							disabled={busy}
+							onClick={() =>
+								void send({
+									kind: "water",
+									id: crypto.randomUUID(),
+									previous: 0,
+									value: {
+										day,
+										time: new Date().toTimeString().slice(0, 5),
+										amount: v,
+									},
+								})
+							}
+						>
+							+ {v} mL
+						</button>
+					))}
+				</div>
+			)}
 			<details>
-				<summary>Meta pessoal de água e atalhos</summary>
+				<summary>Personalizar meta e atalhos</summary>
 				<form
 					key={goal?.revision ?? 0}
 					onSubmit={(e) => {

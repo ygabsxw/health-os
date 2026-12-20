@@ -16,10 +16,10 @@ export default async function SettingsPage() {
 			<main className="lab">
 				<header>
 					<Link href="/">← Health OS</Link>
-					<span>Configurações</span>
+					<span>Área privada</span>
 				</header>
 				<section className="workspace">
-					<h1>Configurações pessoais</h1>
+					<h1>Configurações</h1>
 					<Settings today={localDay(new Date(), zone())} />
 				</section>
 			</main>

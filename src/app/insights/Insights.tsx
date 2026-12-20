@@ -14,6 +14,8 @@ import {
 	type InsightsReport,
 	type ReportDay,
 } from "@/validation/insights";
+import { Spark } from "../dashboard/Signals";
+import { useVisibleTab } from "../useVisibleTab";
 import { CoachPanel } from "./CoachPanel";
 
 const format = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
@@ -174,6 +176,7 @@ export function Insights({ today }: { today: string }) {
 	const [tab, setTab] = useState<"diary" | "report" | "patterns" | "coach">(
 		"diary",
 	);
+	useVisibleTab(tab);
 	useEffect(() => {
 		if (new URLSearchParams(window.location.search).get("tab") === "coach") {
 			setTab("coach");
@@ -361,7 +364,7 @@ export function Insights({ today }: { today: string }) {
 					aria-pressed={tab === "coach"}
 					onClick={() => setTab("coach")}
 				>
-					AI Coach
+					Assistente
 				</button>
 			</nav>
 			{tab !== "coach" && (
@@ -469,6 +472,38 @@ export function Insights({ today }: { today: string }) {
 			{tab === "report" && (
 				<section>
 					<h2>Resumo do período</h2>
+					<div className="trendTiles">
+						{(["recovery", "sleepMinutes", "energy"] as const).map((key) => {
+							const series = current.map((d) => d[key]);
+							const values = series.filter((v) => v !== null);
+							const avg = values.reduce((sum, n) => sum + n, 0) / values.length;
+							const label =
+								key === "recovery"
+									? "Recuperação"
+									: key === "sleepMinutes"
+										? "Sono"
+										: "Energia";
+							return (
+								<div key={key}>
+									<small>{label}</small>
+									<b>
+										{values.length
+											? key === "sleepMinutes"
+												? Math.floor(Math.round(avg) / 60) +
+													"h " +
+													(Math.round(avg) % 60) +
+													"min"
+												: display(avg)
+											: "—"}
+									</b>
+									<Spark values={series} label={label} />
+									<small>
+										Média · {values.length}/{days} dias
+									</small>
+								</div>
+							);
+						})}
+					</div>
 					{changes.length > 0 && (
 						<>
 							<h3>Maiores variações relativas</h3>
@@ -611,9 +646,8 @@ export function Insights({ today }: { today: string }) {
 				<section>
 					<h2>Associações nos seus dados</h2>
 					<p>
-						Análise descritiva por postos de Spearman. São necessários pelo
-						menos 10 pares válidos. Uma associação pode refletir outros fatores
-						ou o padrão de registro.
+						São necessários pelo menos 10 pares válidos. Uma associação pode
+						refletir outros fatores ou o padrão de registro.
 					</p>
 					{patterns.map((pattern) => (
 						<article className="nutrition-card" key={pattern.label}>
@@ -622,7 +656,11 @@ export function Insights({ today }: { today: string }) {
 								{pattern.n} pares observados ·{" "}
 								{pattern.value === null
 									? "Sem estimativa"
-									: `ρ = ${decimal.format(pattern.value)}`}
+									: Math.abs(pattern.value) < 0.2
+										? "Sem direção clara"
+										: pattern.value > 0
+											? "Tendem a variar juntos"
+											: "Tendem a variar em sentidos opostos"}
 							</p>
 							{pattern.value === null ? (
 								<p>
@@ -630,18 +668,22 @@ export function Insights({ today }: { today: string }) {
 									para ampliar o período observado.
 								</p>
 							) : (
-								pattern.range && (
-									<p>
-										Faixa de sensibilidade ao retirar blocos de três dias:{" "}
-										{decimal.format(pattern.range.min)} a{" "}
-										{decimal.format(pattern.range.max)}.
-									</p>
-								)
+								<details>
+									<summary>Detalhes do cálculo</summary>ρ ={" "}
+									{decimal.format(pattern.value)}
+									{pattern.range && (
+										<p>
+											Faixa de sensibilidade ao retirar blocos de três dias:{" "}
+											{decimal.format(pattern.range.min)} a{" "}
+											{decimal.format(pattern.range.max)}.
+										</p>
+									)}
+								</details>
 							)}
 						</article>
 					))}
 					<p>
-						Resumo calculado no Health OS. A faixa mostra sensibilidade à
+						Cálculo por postos de Spearman. A faixa mostra sensibilidade à
 						seleção de dias, sem estimar causalidade.
 					</p>
 				</section>

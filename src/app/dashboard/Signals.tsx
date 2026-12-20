@@ -297,13 +297,16 @@ export function Signals({
 							? `${a > b ? "+" : ""}${format(a - b, ` ${unit}`, 1)} frente aos ${windowSize} dias anteriores (${known(before).length} com dados)`
 							: "Período anterior insuficiente"}
 					</p>
-					<p>
-						Mediana pessoal {format(median(baseline), ` ${unit}`, 1)} ·{" "}
-						{baseline.length} dias anteriores na janela de 30
-						{baseline.length
-							? ` · faixa ${format(Math.min(...baseline), "", 1)}–${format(Math.max(...baseline), "", 1)}`
-							: ""}
-					</p>
+					<details>
+						<summary>Faixa pessoal</summary>
+						<p>
+							Mediana pessoal {format(median(baseline), ` ${unit}`, 1)} ·{" "}
+							{baseline.length} dias anteriores na janela de 30
+							{baseline.length
+								? ` · faixa ${format(Math.min(...baseline), "", 1)}–${format(Math.max(...baseline), "", 1)}`
+								: ""}
+						</p>
+					</details>
 				</div>
 				<div className="signalList">
 					{metrics.map(([title, u, origin, read], i) => {
@@ -359,46 +362,90 @@ export function Factors({ row, data }: { row: Daily; data: Overview }) {
 					{row.morning.fatigue}/10
 				</p>
 			)}
-			<p>
-				Fisiológica A {format(A.value)} · Combinada B {format(B.value)} ·
-				Cardíaca C {format(C.value)}
-			</p>
-			{(["hrv", "rhr", "sleep", "other", "check"] as const).map((k) => {
-				const v = signals[k];
-				return (
-					<div key={k} className="measureRow">
-						<span>
-							{
+			<div className="signalDrivers">
+				{(["hrv", "rhr", "sleep", "other", "check"] as const)
+					.filter((k) => weights[k] > 0)
+					.map((k) => {
+						const value = signals[k];
+						return (
+							<div key={k} className="measureRow">
+								<span>
+									{
+										{
+											hrv: "Variação entre batimentos",
+											rhr: "Pulso em repouso",
+											sleep: "Sono",
+											other: "Respiração e temperatura",
+											check: "Energia e fadiga",
+										}[k]
+									}
+								</span>
+								<strong
+									data-direction={
+										value === null
+											? "missing"
+											: value > 0
+												? "up"
+												: value < 0
+													? "down"
+													: "even"
+									}
+								>
+									{value === null
+										? "Sem leitura"
+										: value > 0
+											? "↑ Favoreceu"
+											: value < 0
+												? "↓ Reduziu"
+												: "Estável"}
+								</strong>
+							</div>
+						);
+					})}
+			</div>
+			<details>
+				<summary>Pesos e modelos de recuperação</summary>
+				<p>
+					Fisiológica A {format(A.value)} · Combinada B {format(B.value)} ·
+					Cardíaca C {format(C.value)}
+				</p>
+				{(["hrv", "rhr", "sleep", "other", "check"] as const).map((k) => {
+					const v = signals[k];
+					return (
+						<div key={k} className="measureRow">
+							<span>
 								{
-									hrv: "HRV",
-									rhr: "FC de repouso",
-									sleep: "Sono",
-									other: "Estabilidade respiratória e térmica",
-									check: "Energia e fadiga",
-								}[k]
-							}
-						</span>
-						<small>{format(weights[k] * 100, "%")} de peso</small>
-						<strong>
-							{weights[k] === 0
-								? "Fora do modelo"
-								: v === null
-									? "Ausente"
-									: v === 0
-										? "Neutro"
-										: (v > 0 ? "+" : "") + format(v * weights[k], "", 2)}
-						</strong>
-					</div>
-				);
-			})}
-			<p>
-				Contribuições antes da normalização. Referência com {baselines.logHrv.n}{" "}
-				noites de HRV e {baselines.rhr.n} dias de FC de repouso. Uma HRV acima
-				do habitual também merece contexto.
-			</p>
-			<a className="textBtn" href="/lab">
-				Comparar e escolher modelos ↗
-			</a>
+									{
+										hrv: "HRV",
+										rhr: "FC de repouso",
+										sleep: "Sono",
+										other: "Estabilidade respiratória e térmica",
+										check: "Energia e fadiga",
+									}[k]
+								}
+							</span>
+							<small>{format(weights[k] * 100, "%")} de peso</small>
+							<strong>
+								{weights[k] === 0
+									? "Fora do modelo"
+									: v === null
+										? "Ausente"
+										: v === 0
+											? "Neutro"
+											: (v > 0 ? "+" : "") + format(v * weights[k], "", 2)}
+							</strong>
+						</div>
+					);
+				})}
+				<p>
+					Contribuições antes da normalização. Referência com{" "}
+					{baselines.logHrv.n} noites de HRV e {baselines.rhr.n} dias de FC de
+					repouso. Uma HRV acima do habitual também merece contexto.
+				</p>
+				<a className="textBtn" href="/lab">
+					Comparar e escolher modelos ↗
+				</a>
+			</details>
 		</section>
 	);
 }

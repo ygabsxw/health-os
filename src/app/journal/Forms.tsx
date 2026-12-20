@@ -26,7 +26,7 @@ const fields: Record<Check["period"], (keyof typeof ratings)[]> = {
 		"recovered",
 		"soreness",
 	],
-	day: ["energy", "drive", "stress", "soreness", "fatigue"],
+	day: ["energy", "mood", "drive", "stress", "soreness", "fatigue"],
 	evening: ["energy", "fatigue", "mood", "stress"],
 	post: ["rpe", "performance", "difficulty", "fatigue", "soreness"],
 };
@@ -69,6 +69,8 @@ export function CheckinForm({
 		initial.muscles?.map((m) => m.muscle) ?? [],
 	);
 	const keys = fields[period];
+	const [feeling, setFeeling] = useState<number | undefined>(initial.mood);
+	const hasMood = keys.includes("mood");
 	return (
 		<form
 			onSubmit={(e) => {
@@ -114,11 +116,57 @@ export function CheckinForm({
 					<input type="time" name="time" required defaultValue={time} />
 				</label>
 			</div>
-			<p>De 0 (mínimo) a 10 (máximo). Preencha só o que quiser acompanhar.</p>
+			{hasMood && (
+				<fieldset className="moodPicker">
+					<legend>Humor</legend>
+					{[0, 2, 5, 8, 10].map((n, i) => (
+						<button
+							type="button"
+							key={n}
+							aria-label={`Humor ${n} de 10`}
+							aria-pressed={feeling === n}
+							onClick={() => setFeeling(feeling === n ? undefined : n)}
+						>
+							<svg
+								viewBox="0 0 36 36"
+								aria-hidden="true"
+								width="32"
+								height="32"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="2"
+								strokeLinecap="round"
+							>
+								<circle cx="18" cy="18" r="15" />
+								<path d={`M12 15v1m12-1v1M12 23q6 ${(i - 2) * 4} 12 0`} />
+							</svg>
+							{n}
+						</button>
+					))}
+					<label>
+						Nota de humor
+						<select
+							name="mood"
+							value={feeling ?? ""}
+							onChange={(e) =>
+								setFeeling(e.target.value ? Number(e.target.value) : undefined)
+							}
+						>
+							<option value="">Sem nota</option>
+							{Array.from({ length: 11 }, (_, n) => (
+								<option key={String(n)}>{n}</option>
+							))}
+						</select>
+					</label>
+				</fieldset>
+			)}
+			<p>De 0 a 10. Responda só o que quiser acompanhar.</p>
 			<div className="jGrid">
-				{keys.map((k) => (
-					<Score key={k} label={ratings[k]} name={k} value={initial[k]} />
-				))}
+				{keys
+					.filter((k) => k !== "mood")
+					.map((k) => (
+						<Score key={k} label={ratings[k]} name={k} value={initial[k]} />
+					))}
 			</div>
 			<details open={regions.length > 0}>
 				<summary>Dor ou fadiga por músculo</summary>

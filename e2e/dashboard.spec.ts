@@ -114,6 +114,18 @@ test.describe("isolated synthetic dashboard", () => {
 				).toBeLessThanOrEqual(width);
 			await fits();
 			if (width === 390) {
+				await page
+					.getByRole("button", { name: "Registrar", exact: true })
+					.click();
+				const sheet = page.getByRole("dialog", { name: "Novo registro" });
+				await expect(sheet.getByRole("link")).toHaveCount(6);
+				await expect(
+					sheet.getByRole("link", { name: "Refeição" }),
+				).toHaveAttribute("href", "/nutricao#meal-form");
+				await sheet
+					.getByRole("button", { name: "Fechar", exact: true })
+					.click();
+				await expect(sheet).toBeHidden();
 				await page.getByRole("button", { name: "Mais", exact: true }).click();
 				const nav = page.getByRole("dialog", { name: "Mais áreas" });
 				await expect(nav.getByRole("link", { name: "Energia" })).toBeVisible();

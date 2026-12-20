@@ -18,13 +18,13 @@ export default async function InsightsPage() {
 					<span>Área privada</span>
 				</header>
 				<section className="workspace">
-					<h1>Diário e insights</h1>
+					<h1>Insights</h1>
+					<Insights today={localDay(new Date(), zone())} />
 					<div className="relatedLinks">
 						<Link href="/journal">Registrar no diário ↗</Link>
 						<Link href="/journal#impact">Impacto dos hábitos ↗</Link>
 						<Link href="/?view=calendar">Histórico ↗</Link>
 					</div>
-					<Insights today={localDay(new Date(), zone())} />
 				</section>
 			</main>
 			<SectionNav active="/insights" />

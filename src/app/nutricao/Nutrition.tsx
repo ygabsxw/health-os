@@ -25,6 +25,8 @@ import {
 	type SweatRecord,
 	type WaterGoalRecord,
 } from "@/validation/nutrition";
+import { Icon } from "../dashboard/ui";
+import { useVisibleTab } from "../useVisibleTab";
 import { Habits } from "./Habits";
 import { MultimodalIntake } from "./MultimodalIntake";
 import { Portions } from "./Portions";
@@ -33,25 +35,25 @@ function AdaptiveTdeeCard({ today }: { today: string }) {
 	const [tdee, setTdee] = useState<AdaptiveTdeeResult | null>(null);
 	useEffect(() => {
 		const controller = new AbortController();
-		const from = shift(today, -29);
-		fetch(`/api/insights?from=${from}&to=${today}`, {
+		setTdee(null);
+		fetch(`/api/insights?end=${today}&days=30`, {
 			cache: "no-store",
 			signal: controller.signal,
 		})
 			.then(async (res) => {
 				if (!res.ok) return;
 				const data = (await res.json()) as {
-					records?: Array<{
+					entries?: Array<{
 						day: string;
 						calories: number | null;
 						incompleteCalories: boolean;
 						weightKg: number | null;
 					}>;
 				};
-				if (controller.signal.aborted || !data.records) return;
+				if (controller.signal.aborted || !data.entries) return;
 				setTdee(
 					estimateAdaptiveTdee(
-						data.records.map((r) => ({
+						data.entries.slice(-30).map((r) => ({
 							day: r.day,
 							calories: !r.incompleteCalories ? r.calories : null,
 							weightKg: r.weightKg,
@@ -65,7 +67,7 @@ function AdaptiveTdeeCard({ today }: { today: string }) {
 	if (!tdee) return null;
 	return (
 		<section className="nutrition-card" aria-label="Gasto energético estimado">
-			<h3>TDEE adaptativo (últimos 30 dias)</h3>
+			<h3>Gasto diário estimado · 30 dias</h3>
 			<p>
 				<strong>{tdee.tdeeKcal} kcal/dia</strong> ({tdee.confidence}) · média
 				ingerida {tdee.avgCalories} kcal/dia ({tdee.calorieDays} dias) ·
@@ -121,6 +123,90 @@ function Totals({
 	);
 }
 
+function DailyIntake({
+	meals,
+	goals,
+}: {
+	meals: MealRecord[];
+	goals?: NutritionLibrary["goals"];
+}) {
+	const items = meals.flatMap((m) => m.items);
+	const nutrients = allNutrients(items);
+	const [energy, ...rest] = nutrients;
+	const kcal = energy?.amount ?? null;
+	const target = goals?.kcal;
+	const ratio = target && kcal !== null ? Math.min(1, kcal / target) : 0;
+	const partial = nutrients.slice(0, 4).filter((n) => n.missing > 0);
+	return (
+		<section className="foodDay" aria-label="Totais do dia">
+			<div className="foodDial">
+				<svg viewBox="0 0 120 120" aria-hidden="true">
+					<g fill="none" stroke="currentColor" strokeWidth="9">
+						<circle cx="60" cy="60" r="52" opacity=".14" />
+						{ratio > 0 && (
+							<circle
+								cx="60"
+								cy="60"
+								r="52"
+								pathLength="100"
+								strokeDasharray={`${ratio * 100} 100`}
+								transform="rotate(-90 60 60)"
+								strokeLinecap="round"
+							/>
+						)}
+					</g>
+				</svg>
+				<div>
+					<small>Consumido</small>
+					<b>{kcal === null ? "—" : `${format.format(kcal)} kcal`}</b>
+					{!!target && <small>de {format.format(target)} kcal</small>}
+				</div>
+			</div>
+			<div className="macroLines">
+				{rest.slice(0, 3).map(({ key, amount, missing }) => {
+					const goal = goals?.[key];
+					return (
+						<div key={key}>
+							<span>{nutrientLabels[key]}</span>
+							<strong>
+								{amount === null ? "—" : `${format.format(amount)} g`}
+								{missing > 0 && amount !== null ? "*" : ""}
+							</strong>
+							{!!goal && (
+								<>
+									<progress
+										value={amount ?? 0}
+										max={goal}
+										aria-label={nutrientLabels[key]}
+									/>
+									<small>Meta {goal} g</small>
+								</>
+							)}
+						</div>
+					);
+				})}
+			</div>
+			<div className="foodCaption">
+				{!meals.length
+					? "Nenhuma refeição registrada"
+					: partial.length
+						? "Valores parciais · faltam dados de " +
+							partial.map((n) => nutrientLabels[n.key].toLowerCase()).join(", ")
+						: meals.length === 1
+							? "1 refeição registrada"
+							: `${meals.length} refeições registradas`}
+			</div>
+			<a className="coachLink" href="/insights?tab=coach&topic=nutricao">
+				Analisar alimentação ↗
+			</a>
+		</section>
+	);
+}
+function reviewMeal() {
+	requestAnimationFrame(() =>
+		document.getElementById("meal-form")?.scrollIntoView({ block: "start" }),
+	);
+}
 export function Nutrition({
 	today,
 	initialDay = today,
@@ -136,12 +222,17 @@ export function Nutrition({
 	useEffect(() => {
 		function sync() {
 			if (location.hash === "#habits") setMode("habits");
+			if (location.hash === "#meal-form") {
+				setMode("diary");
+				reviewMeal();
+			}
 		}
 		sync();
 		window.addEventListener("hashchange", sync);
 		return () => window.removeEventListener("hashchange", sync);
 	}, []);
 
+	const [showNutrients, inspect] = useState(false);
 	const [library, setLibrary] = useState<NutritionLibrary | null>(null);
 	const [localFoods, setLocalFoods] = useState<FoodRecord[]>([]);
 	const [localMeals, setLocalMeals] = useState<MealRecord[]>([]);
@@ -163,6 +254,7 @@ export function Nutrition({
 	const [mode, setMode] = useState<"diary" | "catalog" | "recipes" | "habits">(
 		"diary",
 	);
+	useVisibleTab(mode);
 	const [notice, setNotice] = useState("");
 
 	useEffect(() => {
@@ -305,6 +397,7 @@ export function Nutrition({
 			name: recipe.name,
 			items: recipePortions(recipe.items, recipe.servings, servings),
 		});
+		reviewMeal();
 	}
 	function fillMealFromDraft(
 		name: string,
@@ -323,6 +416,7 @@ export function Nutrition({
 		if (!resolved.length) return;
 		openMeal(null);
 		setRecipeDraft({ name, items: resolved });
+		reviewMeal();
 	}
 	async function createFood(value: Food) {
 		let id: string | undefined;
@@ -513,8 +607,10 @@ export function Nutrition({
 			if (command.kind === "food") {
 				if (onCreated) onCreated(id);
 				else openFood(null);
-			} else if (command.kind === "meal") openMeal(null);
-			else if (command.kind === "recipe") openRecipe(null);
+			} else if (command.kind === "meal") {
+				openMeal(null);
+				window.scrollTo(0, 0);
+			} else if (command.kind === "recipe") openRecipe(null);
 			setNotice(
 				persist && !localOnly
 					? "Registro salvo."
@@ -537,7 +633,9 @@ export function Nutrition({
 				<button
 					type="button"
 					aria-pressed={mode === "diary"}
-					onClick={() => openMeal(null)}
+					onClick={() => {
+						if (mode !== "diary") openMeal(null);
+					}}
 				>
 					Diário
 				</button>
@@ -568,8 +666,8 @@ export function Nutrition({
 					? "Carregando catálogo e diário…"
 					: persist
 						? library.tools
-							? "Registros salvos na conta."
-							: "Alimentos e refeições podem ser salvos. Receitas e consumo ficam nesta aba até a migração 007."
+							? ""
+							: "Receitas e consumo ficam só nesta aba."
 						: "Modo temporário. Novos registros ficam na memória desta aba."}
 			</p>
 			<p role="status">{notice}</p>
@@ -798,9 +896,9 @@ export function Nutrition({
 				<>
 					{mode === "diary" && (
 						<>
-							<div className="controls">
+							<div className="foodDate">
 								<label>
-									Dia do diário
+									{day === today ? "Hoje" : "Diário alimentar"}
 									<input
 										type="date"
 										min="1900-01-01"
@@ -816,63 +914,53 @@ export function Nutrition({
 									/>
 								</label>
 							</div>
-							<section aria-label="Totais do dia">
-								<h2>Totais do dia</h2>
-								<Totals
-									items={meals.flatMap((meal) => meal.items)}
-									goals={library?.goals}
-								/>
-								{meals.length > 0 && (
-									<p>
-										{
-											new Set(
-												meals.flatMap((m) => m.items.map((i) => i.foodId)),
-											).size
-										}{" "}
-										alimentos distintos. Valores parciais incluem apenas as
-										porções informadas.
-									</p>
-								)}
-							</section>
-							<AdaptiveTdeeCard today={day} />
-							<details>
-								<summary>Últimos 7 dias · copiar refeição</summary>
-								{Array.from({ length: 7 }, (_, i) => shift(day, -i)).map(
-									(date) => {
-										const entries = week.filter((m) => m.day === date);
-										return (
-											<details key={date}>
-												<summary>
-													{date.split("-").reverse().join("/")} ·{" "}
-													{entries.length || "Sem"} registro(s)
-												</summary>
-												{!!entries.length && (
-													<Totals items={entries.flatMap((m) => m.items)} />
-												)}
-												{entries.map((m) => (
-													<button
-														key={m.id}
-														type="button"
-														disabled={busy || loading}
-														onClick={() =>
-															fillMealFromRecipe({ ...m, servings: 1 }, 1)
-														}
-													>
-														Copiar {m.name} {m.time}
-													</button>
-												))}
-											</details>
-										);
-									},
-								)}
-							</details>
-
+							{!loading && <DailyIntake meals={meals} goals={library?.goals} />}
+							<div className="intakeActions">
+								<button type="button" onClick={reviewMeal}>
+									<Icon name="plus" />
+									Refeição
+								</button>
+								<button type="button" onClick={() => setMode("habits")}>
+									<Icon name="water" />
+									Água
+								</button>
+							</div>
 							<MultimodalIntake
 								catalog={foods}
 								disabled={busy || loading}
 								onApplyItems={(name, items) => fillMealFromDraft(name, items)}
 								onSaveBarcodeFood={saveBarcodeFood}
 							/>
+							{week.length > 0 && (
+								<div className="repeatMeals">
+									<h3>Repetir uma refeição</h3>
+									<div>
+										{week.slice(0, 6).map((m) => (
+											<button
+												type="button"
+												key={m.id}
+												disabled={busy || loading}
+												onClick={() =>
+													fillMealFromRecipe({ ...m, servings: 1 }, 1)
+												}
+											>
+												<b>{m.name}</b>
+												<small>
+													{m.day === day
+														? "Mesmo dia"
+														: m.day
+																.slice(5)
+																.split("-")
+																.reverse()
+																.join("/")}{" "}
+													· {m.items.length}{" "}
+													{m.items.length === 1 ? "item" : "itens"}
+												</small>
+											</button>
+										))}
+									</div>
+								</div>
+							)}
 						</>
 					)}
 					{!options.size ? (
@@ -1000,6 +1088,10 @@ export function Nutrition({
 									</>
 								)}
 								<Portions
+									favoriteIds={foods
+										.filter((f) => favorite(f.id)?.active)
+										.map((f) => f.id)}
+									recentIds={recent}
 									createFood={createFood}
 									options={options}
 									seed={seed?.items}
@@ -1026,6 +1118,49 @@ export function Nutrition({
 								</button>
 							</fieldset>
 						</form>
+					)}
+					{mode === "diary" && (
+						<>
+							<details onToggle={(e) => inspect(e.currentTarget.open)}>
+								<summary>Nutrientes e gasto estimado</summary>
+								<Totals
+									items={meals.flatMap((m) => m.items)}
+									goals={library?.goals}
+								/>
+								{showNutrients && <AdaptiveTdeeCard today={day} />}
+							</details>
+							<details>
+								<summary>Últimos 7 dias · copiar refeição</summary>
+								{Array.from({ length: 7 }, (_, i) => shift(day, -i)).map(
+									(date) => {
+										const entries = week.filter((m) => m.day === date);
+										return (
+											<details key={date}>
+												<summary>
+													{date.split("-").reverse().join("/")} ·{" "}
+													{entries.length || "Sem"} registro(s)
+												</summary>
+												{!!entries.length && (
+													<Totals items={entries.flatMap((m) => m.items)} />
+												)}
+												{entries.map((m) => (
+													<button
+														key={m.id}
+														type="button"
+														disabled={busy || loading}
+														onClick={() =>
+															fillMealFromRecipe({ ...m, servings: 1 }, 1)
+														}
+													>
+														Copiar {m.name} {m.time}
+													</button>
+												))}
+											</details>
+										);
+									},
+								)}
+							</details>
+						</>
 					)}
 					{mode === "recipes" ? (
 						<section>

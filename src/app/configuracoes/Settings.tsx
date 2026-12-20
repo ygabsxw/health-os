@@ -10,6 +10,7 @@ import type {
 	TokenMetadata,
 	UserSettingsState,
 } from "@/validation/settings";
+import { useVisibleTab } from "../useVisibleTab";
 
 import { BodyChart } from "./BodyChart";
 
@@ -28,6 +29,7 @@ type SettingsPayload = {
 
 export function Settings({ today }: { today: string }) {
 	const [tab, setTab] = useState<Tab>("profile");
+	useVisibleTab(tab);
 	const [payload, setPayload] = useState<SettingsPayload | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [busy, setBusy] = useState(false);
@@ -63,8 +65,14 @@ export function Settings({ today }: { today: string }) {
 		{ id: string; name: string; cm: string }[]
 	>([]);
 	useEffect(() => {
-		if (new URLSearchParams(window.location.search).get("tab") === "body")
-			setTab("body");
+		const key = new URLSearchParams(window.location.search).get("tab");
+		if (
+			key === "body" ||
+			key === "profile" ||
+			key === "sources" ||
+			key === "privacy"
+		)
+			setTab(key);
 	}, []);
 	// Body measurement state
 	const [measuredAt, setMeasuredAt] = useState(today);

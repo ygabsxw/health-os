@@ -7,6 +7,8 @@ import {
 } from "@/engines/nutrition-parser";
 import type { Food, FoodRecord } from "@/validation/nutrition";
 
+import { Icon } from "../dashboard/ui";
+
 type Mode = "voice" | "barcode" | "photo";
 
 type BarcodeResult = {
@@ -320,10 +322,26 @@ export function MultimodalIntake({
 
 	if (!open) {
 		return (
-			<div className="actions">
-				<button type="button" onClick={() => setOpen(true)}>
-					Entrada rápida (voz, código de barras ou foto)
-				</button>
+			<div className="intakeModes">
+				{(
+					[
+						["voice", "Texto ou voz"],
+						["barcode", "Código de barras"],
+						["photo", "Foto"],
+					] as const
+				).map(([key, label]) => (
+					<button
+						type="button"
+						key={key}
+						onClick={() => {
+							setTab(key);
+							setOpen(true);
+						}}
+					>
+						<Icon name={key} />
+						{label}
+					</button>
+				))}
 			</div>
 		);
 	}

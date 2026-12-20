@@ -2,11 +2,10 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { build } from "vite";
+import { command, type Draft } from "../src/validation/training";
 
 test.use({ serviceWorkers: "block" });
-test("training records, templates, editing and Apple reconciliation work in a browser", async ({
-	page,
-}) => {
+async function trainingScript() {
 	const result = await build({
 		configFile: false,
 		envDir: false,
@@ -25,6 +24,12 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	});
 	const output = Array.isArray(result) ? result[0] : result;
 	if (!output || !("output" in output)) throw Error();
+	return output.output[0].code;
+}
+test("training records, templates, editing and Apple reconciliation work in a browser", async ({
+	page,
+}) => {
+	const script = await trainingScript();
 	const methods: string[] = [];
 	const videoRequests: string[] = [];
 	let rejectVideo = false;
@@ -61,13 +66,14 @@ test("training records, templates, editing and Apple reconciliation work in a br
 					"src/app/style.css",
 					"src/app/interface.css",
 					"src/app/studio.css",
+					"src/app/experience.css",
 					"src/app/lab/lab.css",
 					"src/app/treinos/training.css",
 				].map(async (file) => await readFile(file, "utf8")),
 			)
 		).join("\n"),
 	});
-	await page.addScriptTag({ content: output.output[0].code });
+	await page.addScriptTag({ content: script });
 	const form = page.locator("#workout-form");
 	await form.locator("[name=start]").fill("2026-01-01T08:00");
 	await form.locator("[name=minutes]").fill("45");
@@ -226,6 +232,11 @@ test("training records, templates, editing and Apple reconciliation work in a br
 	await expect(page.getByRole("timer")).toBeHidden();
 	if (process.env.HEALTH_PREVIEW)
 		await form.locator(".liftEditor").screenshot({ path: "/tmp/hos-sets.png" });
+	await form.getByRole("button", { name: /Próximo · Crucifixo/ }).click();
+	await expect(
+		form.getByRole("heading", { name: "Crucifixo com halteres" }),
+	).toBeVisible();
+	await form.getByRole("button", { name: "Opções do treino" }).click();
 	await form.getByText("Parar cronômetro").click();
 	await form.locator("[name=start]").fill("2026-01-01T12:00");
 	await form.getByRole("button", { name: "Registrar nesta aba" }).click();
@@ -233,4 +244,79 @@ test("training records, templates, editing and Apple reconciliation work in a br
 		page.getByText("1 série de trabalho · 200 kg × reps"),
 	).toBeVisible();
 	expect(methods).toEqual(["GET"]);
+});
+
+test("guided session restores completed sets, active exercise and pause after reload", async ({
+	page,
+}) => {
+	const script = await trainingScript();
+	await page.setViewportSize({ width: 390, height: 844 });
+	let draft: Draft | null = null;
+	const sets = ["Supino com halteres", "Remada"].map((exercise) => ({
+		exercise,
+		reps: 8,
+		kg: 15,
+		muscle: "chest",
+	}));
+	await page.route("**/api/workouts", (route) => {
+		const request = route.request();
+		if (request.method() === "PATCH") {
+			const update = command.parse(request.postDataJSON());
+			if (update.category !== "draft") throw Error("Unexpected update");
+			draft = update.value.data;
+			return route.fulfill({ json: { ok: true } });
+		}
+		return route.fulfill({
+			json: {
+				ready: true,
+				canSave: true,
+				planning: true,
+				extended: true,
+				draft,
+				templates: [
+					{
+						key: "one",
+						name: "Teste",
+						workout: { kind: "strength", sets, minutes: 30 },
+					},
+				],
+				items: [],
+				originals: {},
+				links: {},
+				imports: [],
+			},
+		});
+	});
+	await page.route("**/training-fixture", (route) =>
+		route.fulfill({
+			contentType: "text/html",
+			body: "<!doctype html><div id=fixture></div>",
+		}),
+	);
+	await page.goto("/training-fixture#fichas");
+	await page.addScriptTag({ content: script });
+	await page.getByText("Iniciar treino", { exact: true }).click();
+	const form = page.locator("#workout-form");
+	await form.getByLabel("Carga (kg)").first().fill("17");
+	await form.getByLabel("Concluir série 1 de Supino com halteres").check();
+	await page.getByText("+15 s", { exact: true }).click();
+	await form.locator(".nextLift").click();
+	await form.getByText("Pausar", { exact: true }).click();
+	await expect(form.getByText("Progresso salvo")).toBeVisible();
+	await page.reload();
+	await page.addScriptTag({ content: script });
+	await page.getByRole("button", { name: /Retomar treino/ }).click();
+	await expect(form.getByText("Continuar", { exact: true })).toBeVisible();
+	await expect(form.locator(".exerciseTitle:visible")).toContainText("Remada");
+	await expect(page.getByRole("timer")).toBeVisible();
+	await form.locator(".exerciseQueue button").first().click();
+	await expect(
+		form.getByLabel("Concluir série 1 de Supino com halteres"),
+	).toBeChecked();
+	await expect(form.getByLabel("Carga (kg)").first()).toHaveValue("17");
+	await expect(form.locator(".setPlan:visible")).toContainText("8 × 15 kg");
+	await page.goto("/training-fixture#retomar");
+	await page.reload();
+	await page.addScriptTag({ content: script });
+	await expect(form.getByText("Continuar", { exact: true })).toBeVisible();
 });

@@ -108,9 +108,22 @@ export function Journal({
 		return () => controller.abort();
 	}, [windowEnd]);
 	useEffect(() => {
-		if (data && location.hash === "#impact")
-			document.getElementById("impact")?.scrollIntoView();
-	}, [data]);
+		if (!data) return;
+		const key = location.hash.slice(1);
+		if (key === "pos-treino") {
+			setEditor({
+				kind: "checkin",
+				period: "post",
+				id: crypto.randomUUID(),
+				time: clockTime(new Date(), zone),
+			});
+			window.history.replaceState(null, "", "#checkin");
+		}
+		if (["impact", "checkin", "habitos", "pos-treino"].includes(key))
+			document
+				.getElementById(key === "pos-treino" ? "checkin" : key)
+				?.scrollIntoView();
+	}, [data, zone]);
 	const entries = [
 		...(data ?? empty).entries.filter(
 			(e) => !updates.some((u) => u.id === e.id),
@@ -255,6 +268,13 @@ export function Journal({
 				body,
 			});
 	}
+	const dailyChecks = entries.filter(
+		(e) => e.day === day && e.body.kind === "checkin",
+	);
+	const tracked = habits.filter((h) => !h.paused && h.favorite);
+	const answered = tracked.filter((h) =>
+		answers(entries, h.id).some((e) => e.day === day),
+	);
 	const shown = habits.filter((h) =>
 		query
 			? [h.group, h.name].join(" ").toLowerCase().includes(query.toLowerCase())
@@ -302,7 +322,7 @@ export function Journal({
 				))}
 			</div>
 			<div className="jRow">
-				<small>● Dia preenchido</small>
+				<small>● Com registros</small>
 				<div>
 					<button type="button" onClick={() => go(today)}>
 						Hoje
@@ -384,11 +404,21 @@ export function Journal({
 									</div>
 								) : (
 									<>
-										<p>Check-in · {zone.replaceAll("_", " ")}</p>
+										<p>
+											{dailyChecks.length
+												? dailyChecks.length === 1
+													? "1 check-in neste dia"
+													: `${dailyChecks.length} check-ins neste dia`
+												: "Escolha um momento para registrar."}
+										</p>
 										<div className="jPeriods">
 											{Object.entries(periods).map(([k, v]) => (
 												<button
 													key={k}
+													data-recorded={dailyChecks.some(
+														(e) =>
+															e.body.kind === "checkin" && e.body.period === k,
+													)}
 													type="button"
 													onClick={() =>
 														open(
@@ -399,6 +429,18 @@ export function Journal({
 														)
 													}
 												>
+													<Icon
+														size={19}
+														name={
+															k === "morning"
+																? "sun"
+																: k === "evening"
+																	? "sleep"
+																	: k === "post"
+																		? "lift"
+																		: "pulse"
+														}
+													/>
 													{v}
 												</button>
 											))}
@@ -406,7 +448,7 @@ export function Journal({
 									</>
 								)}
 							</section>
-							<section className="jPanel">
+							<section className="jPanel" id="habitos">
 								<div className="jRow">
 									<h2>Meus hábitos</h2>
 									<button
@@ -417,6 +459,19 @@ export function Journal({
 										+ Novo hábito
 									</button>
 								</div>
+								{!!tracked.length && (
+									<div className="habitProgress">
+										<progress
+											max={tracked.length}
+											value={answered.length}
+											aria-label="Favoritos respondidos"
+										/>
+										<small>
+											{answered.length} de {tracked.length} favoritos
+											respondidos
+										</small>
+									</div>
+								)}
 								<div className="jSearch">
 									<input
 										type="search"
@@ -443,7 +498,7 @@ export function Journal({
 									);
 									const latest = rows[0];
 									return (
-										<div className="jHabit" key={h.id}>
+										<div className="jHabit" data-logged={!!latest} key={h.id}>
 											<div>
 												<b>
 													{h.favorite ? "★ " : ""}
@@ -518,6 +573,7 @@ export function Journal({
 						<div>
 							<section className="jPanel">
 								<h2>Linha do tempo</h2>
+								<a href="/insights?tab=diary">Escrever nota do dia →</a>
 								{!timeline.length && <p>Ainda sem registros neste dia.</p>}
 								{timeline.map((item) => (
 									<div key={item.key} className="jMoment">

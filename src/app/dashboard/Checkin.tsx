@@ -99,7 +99,12 @@ export function Checkin({
 				}
 			}}
 		>
-			<h2>Como você está hoje?</h2>
+			<div className="bar">
+				<h2>Como você está hoje?</h2>
+				<small>
+					{keys.filter((k) => draft[k] !== undefined).length} de {keys.length}
+				</small>
+			</div>
 			<p>
 				{save
 					? "As alterações ficam no histórico privado da conta."
@@ -111,7 +116,21 @@ export function Checkin({
 			</p>
 			{keys.map((k) => (
 				<fieldset key={k} disabled={busy}>
-					<legend>{questions[k]}</legend>
+					<legend>
+						<Icon
+							name={
+								k === "energy"
+									? "bolt"
+									: k === "stress"
+										? "pulse"
+										: k === "soreness"
+											? "lift"
+											: "sleep"
+							}
+							size={17}
+						/>{" "}
+						{questions[k]}
+					</legend>
 					<div className="choices">
 						{Array.from({ length: 11 }, (_, n) => (
 							<label key={String(n)}>
@@ -122,7 +141,7 @@ export function Checkin({
 									checked={draft[k] === n}
 									onChange={() => setDraft({ ...draft, [k]: n })}
 								/>
-								<span>{n}</span>
+								<span data-filled={n < (draft[k] ?? 0)}>{n}</span>
 							</label>
 						))}
 					</div>

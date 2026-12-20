@@ -184,7 +184,9 @@ export function Battery({ day, demo }: { day: string; demo: boolean }) {
 					{demo
 						? "Demonstração"
 						: curve
-							? format(curve.coverage * 100, "% de cobertura")
+							? curve.coverage < 0.6
+								? "Dados parciais"
+								: ""
 							: ""}
 				</small>
 			</div>
@@ -227,9 +229,9 @@ export function DayFlow({ data, day }: { data: Overview; day: string }) {
 				.sort((a, b) => a.readiness - b.readiness)
 				.slice(0, 3)
 		: [];
-	const plan = training?.plans?.find(
-		(p) => p.day >= day && !p.done && !p.cancelled,
-	);
+	const plan = training?.plans
+		?.filter((p) => p.day >= day && !p.done && !p.cancelled)
+		.sort((a, b) => a.day.localeCompare(b.day))[0];
 	const meals = food?.meals.filter((m) => m.day === day) ?? [];
 	const totals = sumPortions(meals.flatMap((m) => m.items)).filter(
 		(v): v is typeof v & { key: "kcal" | "protein" | "carbs" | "fat" } =>
@@ -319,6 +321,25 @@ export function DayFlow({ data, day }: { data: Overview; day: string }) {
 	}
 	return (
 		<>
+			{day === data.today && training && (training.draft || plan) && (
+				<a
+					className="upNext"
+					href={training.draft ? "/treinos#retomar" : "/treinos#calendario"}
+				>
+					<Icon name="lift" />
+					<span>
+						<small>
+							{training.draft
+								? "Treino em andamento"
+								: plan?.day === day
+									? "Planejado para hoje"
+									: `Próxima sessão · ${plan?.day}`}
+						</small>
+						<b>{training.draft ? "Retomar treino" : plan?.title}</b>
+					</span>
+					<Icon name="right" />
+				</a>
+			)}
 			<div className="pair">
 				<section className="tile flowBox">
 					<a className="bar" href={`/nutricao?day=${day}`}>
@@ -441,8 +462,8 @@ export function DayFlow({ data, day }: { data: Overview; day: string }) {
 									: "Sem estímulos musculares mapeados."}
 						</p>
 					)}
-					<a className="textBtn" href="/treinos">
-						{plan ? `${plan.day} · ${plan.title}` : "Planejar treino"} ↗
+					<a className="textBtn" href="/treinos#calendario">
+						Planejar treino ↗
 					</a>
 				</section>
 			</div>

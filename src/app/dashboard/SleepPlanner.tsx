@@ -103,14 +103,16 @@ export function SleepPlanner({
 					/>
 				</label>
 			</div>
-			<p>
-				Meta basal {duration(data.goals?.sleepMinutes ?? 465)} · déficit de 5
-				noites {duration(plan.debt)} · Strain{" "}
-				{format(plan.strain ?? null, "", 1)} · cochilos {duration(plan.nap)}
-			</p>
+			<details>
+				<summary>O que muda seu horário</summary>
+				<p>
+					Meta de sono {duration(data.goals?.sleepMinutes ?? 465)} · déficit de
+					5 noites {duration(plan.debt)} · Strain{" "}
+					{format(plan.strain ?? null, "", 1)} · cochilos {duration(plan.nap)}
+				</p>
+			</details>
 			<small>
-				Estimativa com até 20 min para adormecer. Ajustes usam apenas
-				informações disponíveis.{" "}
+				Estimativa com até 20 min para adormecer.{" "}
 				<a href="/configuracoes">Salvar horário e meta ↗</a>
 			</small>
 			{nadir && (
@@ -135,12 +137,14 @@ export function SleepPlanner({
 					/>
 				</>
 			)}
-			<p>
-				Qualidade percebida {format(row.edit?.quality ?? null, "/10")} ·{" "}
-				{row.edit?.sessions.some((s) => !s.nap)
-					? "Noite corrigida manualmente"
-					: "Original preservado"}
-			</p>
+			{row.edit && (
+				<p>
+					Qualidade percebida {format(row.edit?.quality ?? null, "/10")} ·{" "}
+					{row.edit?.sessions.some((s) => !s.nap)
+						? "Noite corrigida manualmente"
+						: "Original preservado"}
+				</p>
+			)}
 			{data.persistence !== "demo" && (
 				<details>
 					<summary>Registrar ou corrigir sono e cochilos</summary>
